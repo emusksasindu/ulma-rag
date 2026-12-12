@@ -34,7 +34,8 @@ See [benchmark_complex_results.json](benchmark_complex_results.json), [paper/mai
 
 ### Qualitative Accuracy & Requirement Coverage (Complex Multi-File Task)
 
-On the 4-requirement multi-file architectural prompt (multi-hop AST call-graph expansion, VRAM-budget prioritization by semantic score, hybrid SWA/full-attention RoPE alignment, and graceful corrupted/missing `.safetensors` handling):
+**Exact Benchmark Prompt (`scripts/run_complex_benchmark.py` over `src/`):**
+> *"Design and implement an enhanced `KVRAGEngine.retrieve_and_merge` method in Python that: (1) performs multi-hop AST call-graph expansion up to `max_dependency_depth`, (2) enforces `HardwareBudgetConfig.kv_cache_vram_limit_gb` by prioritizing highest semantic score nodes first, (3) aligns hybrid sliding-window and full-attention KV-caches via per-layer RoPE phase shifting, and (4) skips corrupted or missing safetensors files gracefully while recording skipped node IDs."*
 
 | Evaluation Dimension | Baseline 2-Agent Text-RAG | **ULMA-RAG (RoPE KV-Cache + 3 Latent Steps)** |
 | :--- | :--- | :--- |
@@ -42,6 +43,39 @@ On the 4-requirement multi-file architectural prompt (multi-hop AST call-graph e
 | **Requirement Coverage** | **0 / 4** prompt requirements addressed | Explicitly models `semantic_score`, `dependencies`, `is_corrupted`, `is_missing`, and `HardwareBudgetConfig` |
 | **Repetition / Degeneration** | Severe repetition loop | **Zero repetition loops** |
 | **Multi-Problem Pass@K Harness** | Supported via `benchmarks/pass_at_k.py` | Supported via `benchmarks/pass_at_k.py` (unbiased Chen et al. Pass@1 / Pass@3 estimator) |
+
+<details>
+<summary>View actual generated output excerpts (Baseline vs. ULMA-RAG from <code>benchmark_complex_results.json</code>)</summary>
+
+**Baseline 2-Agent Text-RAG (degenerate copy-paste loop):**
+```python
+return input_ids
+
+def _safe_kv_filename(node_id: str) -> str:
+    safe_id = _UNSAFE_FILENAME_RE.sub("_", node_id)
+    return f"{safe_id}.safetensors"
+
+def _node_to_metadata(node: ASTNode, kv_rel_path: str, seq_len: int) -> dict[str, Any]:
+    safe_id = _UNSAFE_FILENAME_RE.sub("_", node_id)
+    return f"{safe_id}.safetensors"  # repeats indefinitely...
+```
+
+**ULMA-RAG (clean structured Python addressing prompt requirements):**
+```python
+import torch
+from typing import List, Dict, Any, Tuple
+import numpy as np
+
+class ASTNode:
+    """Mock class representing an Abstract Syntax Tree Node."""
+    def __init__(self, node_id: str, semantic_score: float, dependencies: List[str]):
+        self.node_id = node_id
+        self.semantic_score = semantic_score  # Higher is better
+        self.dependencies = dependencies      # List of dependent node_ids
+        self.is_corrupted = False
+        self.is_missing = False
+```
+</details>
 
 ---
 
