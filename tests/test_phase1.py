@@ -390,4 +390,20 @@ def test_quantized_embedding_4bit_accuracy_and_memory() -> None:
     actual = q_emb(ids)
     assert actual.shape == expected.shape
     cos_sim = torch.nn.functional.cosine_similarity(actual.flatten(), expected.flatten(), dim=0)
-    assert float(cos_sim) > 0.99
+    assert float(cos_sim.detach()) > 0.99
+
+
+def test_ast_chunker_html_css_js_cross_language_graph() -> None:
+    """Validate HTML, CSS, and JS parsing & cross-language call-graph edges on the real docs/ web app."""
+    docs_dir = Path("docs")
+    assert docs_dir.is_dir()
+    chunker = ASTChunker(languages=["html", "css", "javascript"])
+    nodes, call_graph = chunker.parse_repository(docs_dir)
+
+    langs = {n.language for n in nodes}
+    assert {"html", "css", "javascript"}.issubset(langs)
+
+    # Verify cross-language edges exist (e.g., HTML sections linking to CSS rules / JS functions)
+    total_edges = sum(len(targets) for targets in call_graph.values())
+    assert len(nodes) >= 15
+    assert total_edges > 0

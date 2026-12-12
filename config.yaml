@@ -29,7 +29,7 @@ hardware_budget:
   auto_offload_large_embeddings: true # In "auto" mode, offload per-layer embedding tables >35% of max_vram_gb
 
 ast_indexing:
-  languages: ["python", "javascript", "typescript"]
+  languages: ["python", "javascript", "typescript", "html", "css"]
   granularity: ["function_definition", "class_definition", "method_definition"]
   include_parent_context: true      # Prepend file path, imports, and class signature
   max_ast_tokens: 512               # Split oversized classes into method-level nodes

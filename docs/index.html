@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("color-scheme") ?? "light dark";
+    } catch (_) {}
+  </script>
+  <title>ULMA-RAG — Universal Latent-Space Multi-Agent AST-RAG Engine</title>
+  <meta name="description" content="Training-Free Latent Multi-Agent Reasoning over RoPE-Aligned AST KV-Caches for Resource-Constrained Code Generation.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="site-header" class="site-header">
+    <nav id="primary-nav" class="primary-nav" aria-label="Primary navigation">
+      <a href="#hero-section" class="brand-link">
+        <span class="brand-badge">ULMA-RAG</span>
+        <span class="brand-sub">Latent AST-RAG Engine</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="#pipeline-section">Architecture</a></li>
+        <li><a href="#benchmark-section">Benchmarks</a></li>
+        <li><a href="#qualitative-section">Complex Task</a></li>
+        <li><a href="https://github.com/emusksasindu/ulma-rag" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+      </ul>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme">
+        <span class="theme-option-dark" aria-hidden="true">🌙 Dark</span>
+        <span class="theme-option-light" aria-hidden="true">☀️ Light</span>
+      </button>
+    </nav>
+  </header>
+
+  <main id="main-content" class="main-content">
+    <section id="hero-section" class="hero-section">
+      <div class="hero-inner">
+        <p class="eyebrow">Open-Source Research · RTX 3050 8 GB Verified</p>
+        <h1 class="hero-title">Training-Free Latent Multi-Agent Reasoning over RoPE-Aligned AST KV-Caches</h1>
+        <p class="hero-lead">
+          Decouple semantic reasoning from autoregressive text generation. ULMA-RAG shares a single 4-bit
+          quantized LLM backbone for AST indexing, RoPE-shifted KV-cache stitching, and continuous
+          Soft-Embedding / Soft-PLE handoffs—delivering <strong>10.35× faster TTFT</strong> in under <strong>3.1 GB VRAM</strong>.
+        </p>
+        <div class="hero-actions">
+          <a href="#benchmark-section" class="btn-primary">Explore Live Metrics</a>
+          <a href="https://github.com/emusksasindu/ulma-rag" class="btn-secondary" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+        </div>
+        <div id="kpi-grid" class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-value">10.35×</span>
+            <span class="kpi-label">Faster TTFT (939 ms vs 9,726 ms)</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-value">3.08 GB</span>
+            <span class="kpi-label">Peak VRAM on 8 GB RTX 3050</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-value">9.0×</span>
+            <span class="kpi-label">Speedup via 4-Bit GPU PLE</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-value">2.17×</span>
+            <span class="kpi-label">Fewer Index Units (AST vs Text)</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="pipeline-section" class="pipeline-section">
+      <div class="section-header">
+        <h2>Interactive Latent Pipeline Explorer</h2>
+        <p>Select any stage to inspect tensor shapes, memory flow, and hardware optimizations.</p>
+      </div>
+      <div id="stage-selector" class="stage-selector" role="tablist" aria-label="ULMA-RAG pipeline stages">
+        <button class="stage-btn is-active" type="button" role="tab" aria-selected="true" data-stage="indexer">1. AST Dual-Encoder</button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="rope">2. RoPE KV-RAG</button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="planner">3. Latent Planner</button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="coder">4. Discrete Coder</button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="verifier">5. Sandbox Verifier</button>
+      </div>
+      <article id="stage-detail-card" class="stage-detail-card" role="tabpanel">
+        <h3 id="stage-title">Single-Backbone Dual-Purpose AST Indexing</h3>
+        <p id="stage-summary">Parses Python, JS, TS, HTML, and CSS into semantic AST nodes and cross-language call-graph edges, running one lm_head-free forward pass to emit both normalized embeddings and .safetensors KV-caches.</p>
+        <div class="stage-meta">
+          <span id="stage-module" class="meta-pill">src/indexer/dual_encoder.py</span>
+          <span id="stage-tensor" class="meta-pill">Output: [1, 1536] emb + 15-layer MQA KV</span>
+        </div>
+      </article>
+    </section>
+
+    <section id="benchmark-section" class="benchmark-section">
+      <div class="section-header">
+        <h2>Verified RTX 3050 8 GB Benchmarks</h2>
+        <p>Apples-to-apples comparison on identical 100% GPU 4-bit quantized <code>google/gemma-4-E2B-it</code>.</p>
+      </div>
+      <div class="scenario-controls" role="group" aria-label="Benchmark scenario selector">
+        <button id="btn-scenario-complex" class="scenario-btn is-active" type="button" data-scenario="complex">Complex Multi-File (src/, 192 tok)</button>
+        <button id="btn-scenario-core" class="scenario-btn" type="button" data-scenario="core">Core Module (src/core, 64 tok)</button>
+        <button id="btn-scenario-ple" class="scenario-btn" type="button" data-scenario="ple">CPU PLE vs 4-Bit GPU PLE</button>
+      </div>
+
+      <div id="chart-bars" class="chart-bars" aria-live="polite"></div>
+
+      <div tabindex="0" role="region" aria-labelledby="benchmark-table-caption" class="table-wrapper">
+        <table id="benchmark-table" class="benchmark-table">
+          <caption id="benchmark-table-caption">Measured RTX 3050 8 GB Latency, Indexing &amp; VRAM Comparison</caption>
+          <thead>
+            <tr>
+              <th scope="col">Metric</th>
+              <th scope="col">Baseline</th>
+              <th scope="col">ULMA-RAG</th>
+              <th scope="col">Gain</th>
+            </tr>
+          </thead>
+          <tbody id="benchmark-tbody">
+            <tr>
+              <th scope="row">Time-to-First-Token (TTFT)</th>
+              <td>9,726.2 ms</td>
+              <td>939.4 ms</td>
+              <td>10.35× faster (-90.3%)</td>
+            </tr>
+            <tr>
+              <th scope="row">End-to-End Latency (192 tok)</th>
+              <td>27,645.3 ms</td>
+              <td>19,948.0 ms</td>
+              <td>1.39× faster (-27.8%)</td>
+            </tr>
+            <tr>
+              <th scope="row">Peak VRAM Footprint</th>
+              <td>3.36 GB</td>
+              <td>3.08 GB</td>
+              <td>-8.3% VRAM</td>
+            </tr>
+            <tr>
+              <th scope="row">Offline Repo Indexing</th>
+              <td>27.05 s (215 chunks)</td>
+              <td>17.65 s (99 AST nodes)</td>
+              <td>1.53× faster</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="qualitative-section" class="qualitative-section">
+      <div class="section-header">
+        <h2>Complex Task Output Comparison</h2>
+        <p>Same 4-requirement multi-file architectural prompt on <code>google/gemma-4-E2B-it</code>.</p>
+      </div>
+      <div class="diff-grid">
+        <article id="baseline-output-card" class="code-card code-card-baseline">
+          <div class="code-card-head">
+            <h3>Baseline 2-Agent Text-RAG</h3>
+            <span class="status-badge status-fail">0/4 Requirements · Repetition Loop</span>
+          </div>
+          <pre><code>def _node_to_metadata(node: ASTNode, kv_rel_path: str, seq_len: int):
+    safe_id = _UNSAFE_FILENAME_RE.sub("_", node_id)
+    return f"{safe_id}.safetensors"
+
+def _node_to_metadata(node: ASTNode, kv_rel_path: str, seq_len: int):
+    safe_id = _UNSAFE_FILENAME_RE.sub("_", node_id)
+    return f"{safe_id}.safetensors"  # repeats indefinitely...</code></pre>
+        </article>
+        <article id="ulma-output-card" class="code-card code-card-ulma">
+          <div class="code-card-head">
+            <h3>ULMA-RAG (RoPE KV-Cache + 3 Latent Steps)</h3>
+            <span class="status-badge status-pass">Clean Structured Python · 0 Loops</span>
+          </div>
+          <pre><code>import torch
+from typing import List, Dict, Any, Tuple
+
+class ASTNode:
+    """Represents an Abstract Syntax Tree Node."""
+    def __init__(self, node_id: str, semantic_score: float, dependencies: List[str]):
+        self.node_id = node_id
+        self.semantic_score = semantic_score
+        self.dependencies = dependencies
+        self.is_corrupted = False
+        self.is_missing = False</code></pre>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer">
+    <p>ULMA-RAG · Created by <strong>Kalugamage Don Sasindu Sandakalum</strong> · MIT License</p>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

@@ -1,9 +1,10 @@
 """Tree-sitter based AST chunker and static call-graph builder.
 
-Parses Python, JavaScript, and TypeScript source files into semantically
-complete AST chunks (functions, classes, and methods) with optional parent
-context enrichment (file header, module imports, class signature/docstring)
-and extracts a deterministic static call graph across a repository.
+Parses Python, JavaScript, TypeScript, HTML, and CSS source files into
+semantically complete AST chunks (functions, classes, methods, HTML sections,
+and CSS rules/at-rules) with optional parent context enrichment (file header,
+module imports/assets, class signature/docstring) and extracts a deterministic
+cross-language static call graph across a repository.
 """
 
 from __future__ import annotations
@@ -13,9 +14,10 @@ from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
+import re
 from typing import Any
 
-DEFAULT_LANGUAGES: tuple[str, ...] = ("python", "javascript", "typescript")
+DEFAULT_LANGUAGES: tuple[str, ...] = ("python", "javascript", "typescript", "html", "css")
 
 EXTENSION_TO_LANGUAGE: dict[str, str] = {
     ".py": "python",
@@ -24,7 +26,81 @@ EXTENSION_TO_LANGUAGE: dict[str, str] = {
     ".mjs": "javascript",
     ".ts": "typescript",
     ".tsx": "typescript",
+    ".html": "html",
+    ".htm": "html",
+    ".css": "css",
 }
+
+HTML_SEMANTIC_TAGS: frozenset[str] = frozenset(
+    {
+        "header",
+        "nav",
+        "main",
+        "section",
+        "article",
+        "aside",
+        "form",
+        "footer",
+        "template",
+        "script",
+        "style",
+    }
+)
+
+HTML_EVENT_HANDLER_ATTRS: frozenset[str] = frozenset(
+    {
+        "onclick",
+        "onsubmit",
+        "onchange",
+        "oninput",
+        "onkeydown",
+        "onkeyup",
+        "onload",
+    }
+)
+
+JS_DOM_SELECTOR_METHODS: frozenset[str] = frozenset(
+    {
+        "getElementById",
+        "querySelector",
+        "querySelectorAll",
+        "getElementsByClassName",
+    }
+)
+
+CSS_ANIMATION_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "none",
+        "initial",
+        "inherit",
+        "unset",
+        "revert",
+        "linear",
+        "ease",
+        "ease-in",
+        "ease-out",
+        "ease-in-out",
+        "step-start",
+        "step-end",
+        "infinite",
+        "normal",
+        "reverse",
+        "alternate",
+        "alternate-reverse",
+        "forwards",
+        "backwards",
+        "both",
+        "running",
+        "paused",
+    }
+)
+
+_RE_JS_CALL_NAME = re.compile(r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(")
+_RE_CSS_VAR_REF = re.compile(r"var\(\s*(--[A-Za-z0-9_-]+)")
+_RE_CSS_VAR_DEF = re.compile(r"(--[A-Za-z0-9_-]+)\s*:")
+_RE_SELECTOR_ID = re.compile(r"#([A-Za-z_-][A-Za-z0-9_-]*)")
+_RE_SELECTOR_CLASS = re.compile(r"\.([A-Za-z_-][A-Za-z0-9_-]*)")
+_RE_CSS_TIME_OR_NUM = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:ms|s|%)?$")
 
 DEFAULT_IGNORE_DIRS: frozenset[str] = frozenset(
     {
@@ -87,6 +163,50 @@ def _extract_python_docstring_stmt(body_node: Any) -> Any | None:
     return None
 
 
+def _extract_dom_selector_refs(call_node: Any, callee_name: str, source_bytes: bytes) -> set[str]:
+    """Extract normalized HTML/CSS selector tokens from JS/TS DOM query calls."""
+    refs: set[str] = set()
+    args_node = call_node.child_by_field_name("arguments")
+    if args_node is None:
+        return refs
+
+    first_arg: Any = None
+    for child in args_node.named_children:
+        if child.type in ("string", "template_string"):
+            first_arg = child
+            break
+    if first_arg is None:
+        return refs
+
+    raw_selector = _node_text(first_arg, source_bytes).strip()
+    if len(raw_selector) >= 2 and raw_selector[0] == raw_selector[-1] and raw_selector[0] in ('"', "'", "`"):
+        raw_selector = raw_selector[1:-1].strip()
+    else:
+        raw_selector = raw_selector.strip("\"'` ")
+    if not raw_selector:
+        return refs
+
+    if callee_name == "getElementById":
+        clean_id = raw_selector.lstrip("#").strip()
+        if clean_id:
+            refs.add(f"#{clean_id}")
+            refs.add(clean_id)
+    elif callee_name == "getElementsByClassName":
+        for token in raw_selector.split():
+            clean_cls = token.lstrip(".").strip()
+            if clean_cls:
+                refs.add(f".{clean_cls}")
+                refs.add(clean_cls)
+    else:
+        for id_token in _RE_SELECTOR_ID.findall(raw_selector):
+            refs.add(f"#{id_token}")
+            refs.add(id_token)
+        for cls_token in _RE_SELECTOR_CLASS.findall(raw_selector):
+            refs.add(f".{cls_token}")
+            refs.add(cls_token)
+    return refs
+
+
 def _extract_calls(root: Any, source_bytes: bytes, language: str) -> list[str]:
     """Iteratively extract sorted unique outgoing call names from an AST subtree."""
     calls: set[str] = set()
@@ -108,28 +228,41 @@ def _extract_calls(root: Any, source_bytes: bytes, language: str) -> list[str]:
                             name = _node_text(attr_node, source_bytes).strip()
                             if name:
                                 calls.add(name)
+                    else:
+                        pass
+                else:
+                    pass
+            else:
+                pass
             children = current.children
             if children:
                 stack.extend(reversed(children))
-    else:
+    elif language in ("javascript", "typescript"):
         while stack:
             current = stack.pop()
             if current.type == "call_expression":
                 func_node = current.child_by_field_name("function")
+                callee_name = ""
                 if func_node is not None:
                     if func_node.type == "identifier":
-                        name = _node_text(func_node, source_bytes).strip()
-                        if name:
-                            calls.add(name)
+                        callee_name = _node_text(func_node, source_bytes).strip()
                     elif func_node.type == "member_expression":
                         prop_node = func_node.child_by_field_name("property")
                         if prop_node is not None:
-                            name = _node_text(prop_node, source_bytes).strip()
-                            if name:
-                                calls.add(name)
+                            callee_name = _node_text(prop_node, source_bytes).strip()
+                    else:
+                        callee_name = ""
+                if callee_name:
+                    calls.add(callee_name)
+                    if callee_name in JS_DOM_SELECTOR_METHODS:
+                        calls.update(_extract_dom_selector_refs(current, callee_name, source_bytes))
+            else:
+                pass
             children = current.children
             if children:
                 stack.extend(reversed(children))
+    else:
+        return []
 
     return sorted(calls)
 
@@ -185,6 +318,14 @@ class ASTChunker:
             import tree_sitter_typescript
 
             lang = Language(tree_sitter_typescript.language_tsx())
+        elif grammar_key == "html":
+            import tree_sitter_html
+
+            lang = Language(tree_sitter_html.language())
+        elif grammar_key == "css":
+            import tree_sitter_css
+
+            lang = Language(tree_sitter_css.language())
         else:
             raise ValueError(f"Unsupported grammar key: {grammar_key}")
 
@@ -230,6 +371,7 @@ class ASTChunker:
         qualname: str,
         imports: list[str],
         class_header: str | None = None,
+        calls: list[str] | None = None,
     ) -> ASTNode:
         start_line = int(outer_node.start_point[0]) + 1
         end_line = int(outer_node.end_point[0]) + 1
@@ -240,7 +382,11 @@ class ASTChunker:
             imports=imports,
             class_header=class_header,
         )
-        calls = _extract_calls(outer_node, source_bytes, language)
+        extracted_calls = (
+            sorted(set(calls))
+            if calls is not None
+            else _extract_calls(outer_node, source_bytes, language)
+        )
         return ASTNode(
             node_id=_make_node_id(file_path, qualname, start_line),
             content_hash=_sha256_hex(enriched_code),
@@ -253,7 +399,7 @@ class ASTChunker:
             end_line=end_line,
             raw_code=raw_code,
             enriched_code=enriched_code,
-            calls=calls,
+            calls=extracted_calls,
         )
 
     def _extract_python_nodes(
@@ -532,6 +678,243 @@ class ASTChunker:
 
         return nodes
 
+    @staticmethod
+    def _parse_html_start_tag(element_node: Any, source_bytes: bytes) -> tuple[str, dict[str, str]]:
+        """Extract lowercased tag name and attribute dict from an HTML element's start tag."""
+        tag_name = ""
+        attrs: dict[str, str] = {}
+        start_tag: Any = None
+        for child in element_node.children:
+            if child.type in ("start_tag", "self_closing_tag"):
+                start_tag = child
+                break
+        if start_tag is None:
+            return tag_name, attrs
+
+        for child in start_tag.children:
+            if child.type == "tag_name":
+                tag_name = _node_text(child, source_bytes).strip().lower()
+            elif child.type == "attribute":
+                attr_name = ""
+                attr_val = ""
+                for attr_part in child.children:
+                    if attr_part.type == "attribute_name":
+                        attr_name = _node_text(attr_part, source_bytes).strip().lower()
+                    elif attr_part.type in ("quoted_attribute_value", "attribute_value"):
+                        raw_val = _node_text(attr_part, source_bytes).strip()
+                        if len(raw_val) >= 2 and raw_val[0] == raw_val[-1] and raw_val[0] in ('"', "'"):
+                            attr_val = raw_val[1:-1].strip()
+                        else:
+                            attr_val = raw_val
+                if attr_name:
+                    attrs[attr_name] = attr_val
+        return tag_name, attrs
+
+    def _extract_html_calls(self, element_node: Any, source_bytes: bytes) -> list[str]:
+        """Extract cross-language references (classes, ids, inline JS handlers, asset refs)."""
+        refs: set[str] = set()
+        stack: list[Any] = [element_node]
+        while stack:
+            current = stack.pop()
+            if current.type in ("element", "script_element", "style_element"):
+                tag_name, attrs = self._parse_html_start_tag(current, source_bytes)
+                class_attr = attrs.get("class", "")
+                if class_attr:
+                    for cls_name in class_attr.split():
+                        clean_cls = cls_name.strip().lstrip(".")
+                        if clean_cls:
+                            refs.add(f".{clean_cls}")
+                            refs.add(clean_cls)
+                id_attr = attrs.get("id", "").strip().lstrip("#")
+                if id_attr:
+                    refs.add(f"#{id_attr}")
+                    refs.add(id_attr)
+                for attr_name, attr_val in attrs.items():
+                    if not attr_val:
+                        continue
+                    if attr_name in HTML_EVENT_HANDLER_ATTRS or attr_name.startswith("on"):
+                        for fn_name in _RE_JS_CALL_NAME.findall(attr_val):
+                            refs.add(fn_name)
+                    elif (tag_name == "script" and attr_name == "src") or (
+                        tag_name == "link" and attr_name == "href"
+                    ):
+                        clean_ref = attr_val.split("?", 1)[0].split("#", 1)[0].strip()
+                        if clean_ref:
+                            ref_path = Path(clean_ref)
+                            if ref_path.name:
+                                refs.add(ref_path.name)
+                            if ref_path.stem:
+                                refs.add(ref_path.stem)
+            children = current.children
+            if children:
+                stack.extend(reversed(children))
+        return sorted(refs)
+
+    def _extract_html_nodes(
+        self,
+        root_node: Any,
+        source_bytes: bytes,
+        file_path: str,
+    ) -> list[ASTNode]:
+        """Extract semantic HTML structural elements with cross-language references."""
+        asset_imports: list[str] = []
+        scan_stack: list[Any] = [root_node]
+        while scan_stack:
+            current = scan_stack.pop()
+            if current.type in ("element", "script_element"):
+                tag_name, attrs = self._parse_html_start_tag(current, source_bytes)
+                if (tag_name == "link" and attrs.get("href")) or (
+                    tag_name == "script" and attrs.get("src")
+                ):
+                    text = _node_text(current, source_bytes).strip()
+                    if text and text not in asset_imports:
+                        asset_imports.append(text)
+            children = current.children
+            if children:
+                scan_stack.extend(reversed(children))
+
+        nodes: list[ASTNode] = []
+        walk_stack: list[Any] = [root_node]
+        while walk_stack:
+            current = walk_stack.pop()
+            if current.type in ("element", "script_element", "style_element"):
+                tag_name, attrs = self._parse_html_start_tag(current, source_bytes)
+                if tag_name in HTML_SEMANTIC_TAGS:
+                    start_line = int(current.start_point[0]) + 1
+                    id_val = attrs.get("id", "").strip().lstrip("#")
+                    class_tokens = [tok.strip().lstrip(".") for tok in attrs.get("class", "").split() if tok.strip()]
+                    if id_val:
+                        name = f"{tag_name}#{id_val}"
+                    elif class_tokens:
+                        name = f"{tag_name}.{class_tokens[0]}"
+                    else:
+                        name = f"{tag_name}@L{start_line}"
+                    calls = self._extract_html_calls(current, source_bytes)
+                    nodes.append(
+                        self._make_ast_node(
+                            outer_node=current,
+                            source_bytes=source_bytes,
+                            language="html",
+                            file_path=file_path,
+                            node_type="html_section",
+                            name=name,
+                            qualname=name,
+                            imports=asset_imports,
+                            calls=calls,
+                        )
+                    )
+            children = current.children
+            if children:
+                walk_stack.extend(reversed(children))
+        return nodes
+
+    @staticmethod
+    def _extract_css_calls(rule_node: Any, source_bytes: bytes) -> list[str]:
+        """Extract referenced CSS custom properties (--var) and animation names."""
+        refs: set[str] = set()
+        raw_text = _node_text(rule_node, source_bytes)
+        for var_name in _RE_CSS_VAR_REF.findall(raw_text):
+            refs.add(var_name)
+
+        stack: list[Any] = [rule_node]
+        while stack:
+            current = stack.pop()
+            if current.type == "declaration":
+                prop_name = ""
+                prop_values: list[str] = []
+                for child in current.children:
+                    if child.type == "property_name":
+                        prop_name = _node_text(child, source_bytes).strip().lower()
+                    elif child.type not in (":", ";", "comment"):
+                        val_text = _node_text(child, source_bytes).strip()
+                        if val_text:
+                            prop_values.append(val_text)
+                if prop_name in ("animation-name", "animation"):
+                    for val_segment in prop_values:
+                        for part in val_segment.split(","):
+                            for token in part.strip().split():
+                                clean_tok = token.strip().strip("\"'")
+                                lower_tok = clean_tok.lower()
+                                if (
+                                    not clean_tok
+                                    or lower_tok in CSS_ANIMATION_KEYWORDS
+                                    or _RE_CSS_TIME_OR_NUM.match(lower_tok)
+                                    or "(" in clean_tok
+                                    or ")" in clean_tok
+                                ):
+                                    continue
+                                refs.add(clean_tok)
+            children = current.children
+            if children:
+                stack.extend(reversed(children))
+        return sorted(refs)
+
+    def _extract_css_nodes(
+        self,
+        root_node: Any,
+        source_bytes: bytes,
+        file_path: str,
+    ) -> list[ASTNode]:
+        """Extract top-level CSS rule_set and at-rule nodes."""
+        css_imports: list[str] = []
+        for child in root_node.children:
+            if child.type == "import_statement":
+                text = _node_text(child, source_bytes).strip()
+                if text:
+                    css_imports.append(text)
+
+        nodes: list[ASTNode] = []
+        for child in root_node.children:
+            if child.type == "rule_set":
+                selectors_text = ""
+                for part in child.children:
+                    if part.type == "selectors":
+                        selectors_text = " ".join(_node_text(part, source_bytes).split())
+                        break
+                if not selectors_text:
+                    raw = _node_text(child, source_bytes)
+                    selectors_text = " ".join(raw.split("{", 1)[0].split())
+                primary_selector = selectors_text.split(",", 1)[0].strip() if selectors_text else ""
+                if not primary_selector:
+                    start_line = int(child.start_point[0]) + 1
+                    primary_selector = f"rule@L{start_line}"
+                qualname = selectors_text or primary_selector
+                calls = self._extract_css_calls(child, source_bytes)
+                nodes.append(
+                    self._make_ast_node(
+                        outer_node=child,
+                        source_bytes=source_bytes,
+                        language="css",
+                        file_path=file_path,
+                        node_type="css_rule",
+                        name=primary_selector,
+                        qualname=qualname,
+                        imports=css_imports,
+                        calls=calls,
+                    )
+                )
+            elif child.type in ("media_statement", "keyframes_statement", "supports_statement"):
+                raw = _node_text(child, source_bytes)
+                header = " ".join(raw.split("{", 1)[0].split())
+                if not header:
+                    start_line = int(child.start_point[0]) + 1
+                    header = f"{child.type}@L{start_line}"
+                calls = self._extract_css_calls(child, source_bytes)
+                nodes.append(
+                    self._make_ast_node(
+                        outer_node=child,
+                        source_bytes=source_bytes,
+                        language="css",
+                        file_path=file_path,
+                        node_type="css_at_rule",
+                        name=header,
+                        qualname=header,
+                        imports=css_imports,
+                        calls=calls,
+                    )
+                )
+        return nodes
+
     def parse_source(
         self,
         source: str,
@@ -551,7 +934,7 @@ class ASTChunker:
         elif norm_lang == "typescript":
             canonical_lang = "typescript"
             grammar_key = "tsx" if norm_path.lower().endswith(".tsx") else "typescript"
-        elif norm_lang in ("python", "javascript"):
+        elif norm_lang in ("python", "javascript", "html", "css"):
             canonical_lang = norm_lang
             grammar_key = norm_lang
         else:
@@ -563,6 +946,10 @@ class ASTChunker:
 
         if canonical_lang == "python":
             return self._extract_python_nodes(tree.root_node, source_bytes, norm_path)
+        if canonical_lang == "html":
+            return self._extract_html_nodes(tree.root_node, source_bytes, norm_path)
+        if canonical_lang == "css":
+            return self._extract_css_nodes(tree.root_node, source_bytes, norm_path)
         return self._extract_js_ts_nodes(tree.root_node, source_bytes, canonical_lang, norm_path)
 
     def parse_file(
@@ -613,9 +1000,32 @@ class ASTChunker:
 
         name_to_ids: dict[str, list[str]] = {}
         qualname_to_ids: dict[str, list[str]] = {}
+        normalized_symbol_to_ids: dict[str, list[str]] = {}
+
         for node in all_nodes:
             name_to_ids.setdefault(node.name, []).append(node.node_id)
             qualname_to_ids.setdefault(node.qualname, []).append(node.node_id)
+
+            if node.language == "css":
+                for id_tok in _RE_SELECTOR_ID.findall(node.qualname):
+                    normalized_symbol_to_ids.setdefault(f"#{id_tok}", []).append(node.node_id)
+                    normalized_symbol_to_ids.setdefault(id_tok, []).append(node.node_id)
+                for cls_tok in _RE_SELECTOR_CLASS.findall(node.qualname):
+                    normalized_symbol_to_ids.setdefault(f".{cls_tok}", []).append(node.node_id)
+                    normalized_symbol_to_ids.setdefault(cls_tok, []).append(node.node_id)
+                for var_def in _RE_CSS_VAR_DEF.findall(node.raw_code):
+                    normalized_symbol_to_ids.setdefault(var_def, []).append(node.node_id)
+                if node.node_type == "css_at_rule" and node.name.lower().startswith("@keyframes "):
+                    kf_name = node.name.split(None, 1)[1].strip()
+                    if kf_name:
+                        normalized_symbol_to_ids.setdefault(kf_name, []).append(node.node_id)
+            elif node.language == "html":
+                for id_tok in _RE_SELECTOR_ID.findall(node.name):
+                    normalized_symbol_to_ids.setdefault(f"#{id_tok}", []).append(node.node_id)
+                    normalized_symbol_to_ids.setdefault(id_tok, []).append(node.node_id)
+                for cls_tok in _RE_SELECTOR_CLASS.findall(node.name):
+                    normalized_symbol_to_ids.setdefault(f".{cls_tok}", []).append(node.node_id)
+                    normalized_symbol_to_ids.setdefault(cls_tok, []).append(node.node_id)
 
         call_graph: dict[str, list[str]] = {}
         for node in all_nodes:
@@ -625,6 +1035,9 @@ class ASTChunker:
                     if target_id != node.node_id:
                         targets.add(target_id)
                 for target_id in name_to_ids.get(callee, ()):
+                    if target_id != node.node_id:
+                        targets.add(target_id)
+                for target_id in normalized_symbol_to_ids.get(callee, ()):
                     if target_id != node.node_id:
                         targets.add(target_id)
             call_graph[node.node_id] = sorted(targets)
