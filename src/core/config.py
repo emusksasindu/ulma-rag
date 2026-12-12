@@ -10,6 +10,7 @@ import yaml
 
 VALID_DTYPES: frozenset[str] = frozenset({"bfloat16", "float16", "float32", "int4"})
 VALID_POOLING_STRATEGIES: frozenset[str] = frozenset({"last_token", "mean"})
+VALID_BACKENDS: frozenset[str] = frozenset({"transformers", "llama_cpp"})
 
 
 @dataclass
@@ -21,6 +22,11 @@ class ModelConfig:
     dtype: str = "bfloat16"
     attn_implementation: str = "sdpa"
     trust_remote_code: bool = False
+    backend: str = "transformers"
+    gguf_path: str | None = None
+    llama_lib_path: str | None = None
+    n_gpu_layers: int = -1
+    n_ctx: int = 8192
 
 
 @dataclass
@@ -106,12 +112,46 @@ def load_config(path: str | Path = "config.yaml") -> ULMAConfig:
     if not isinstance(model_id, str) or not model_id.strip():
         raise ValueError("Config 'model.model_id' must be a non-empty string")
 
+    raw_backend = model_section.get("backend", "transformers")
+    backend = "transformers" if raw_backend is None else str(raw_backend).strip()
+
+    raw_gguf_path = model_section.get("gguf_path")
+    if raw_gguf_path is None:
+        gguf_path: str | None = None
+    elif isinstance(raw_gguf_path, str):
+        gguf_path = raw_gguf_path.strip() or None
+    else:
+        raise ValueError("Config 'model.gguf_path' must be a string or null")
+
+    raw_llama_lib_path = model_section.get("llama_lib_path")
+    if raw_llama_lib_path is None:
+        llama_lib_path: str | None = None
+    elif isinstance(raw_llama_lib_path, str):
+        llama_lib_path = raw_llama_lib_path.strip() or None
+    else:
+        raise ValueError("Config 'model.llama_lib_path' must be a string or null")
+
+    raw_n_gpu_layers = model_section.get("n_gpu_layers", -1)
+    if isinstance(raw_n_gpu_layers, bool):
+        raise ValueError("Config 'model.n_gpu_layers' must be an integer")
+    n_gpu_layers = int(raw_n_gpu_layers)
+
+    raw_n_ctx = model_section.get("n_ctx", 8192)
+    if isinstance(raw_n_ctx, bool):
+        raise ValueError("Config 'model.n_ctx' must be an integer")
+    n_ctx = int(raw_n_ctx)
+
     model_cfg = ModelConfig(
         model_id=model_id.strip(),
         device=str(model_section.get("device", "cuda")),
         dtype=str(model_section.get("dtype", "bfloat16")),
         attn_implementation=str(model_section.get("attn_implementation", "sdpa")),
         trust_remote_code=bool(model_section.get("trust_remote_code", False)),
+        backend=backend,
+        gguf_path=gguf_path,
+        llama_lib_path=llama_lib_path,
+        n_gpu_layers=n_gpu_layers,
+        n_ctx=n_ctx,
     )
 
     hw_section = _require_mapping(parsed.get("hardware_budget"), "hardware_budget")
@@ -161,6 +201,12 @@ def load_config(path: str | Path = "config.yaml") -> ULMAConfig:
         rope_reindexing=bool(ret_section.get("rope_reindexing", True)),
     )
 
+    if model_cfg.backend not in VALID_BACKENDS:
+        raise ValueError(
+            f"Invalid model.backend '{model_cfg.backend}'; expected one of {sorted(VALID_BACKENDS)}"
+        )
+    if model_cfg.n_ctx <= 0:
+        raise ValueError(f"model.n_ctx must be > 0, got {model_cfg.n_ctx}")
     if model_cfg.dtype not in VALID_DTYPES:
         raise ValueError(
             f"Invalid model.dtype '{model_cfg.dtype}'; expected one of {sorted(VALID_DTYPES)}"

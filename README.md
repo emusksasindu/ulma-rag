@@ -83,6 +83,9 @@ class ASTNode:
 
 ULMA-RAG has **zero hardcoded model or GPU assumptions**. Swap any Hugging Face CausalLM or multimodal text backbone via `config.yaml`:
 
+- **Dual Inference Backends (`src/core/backend_factory.py`):**
+  - `backend: "transformers"` — PyTorch + Hugging Face (`bitsandbytes` NF4 + `QuantizedEmbedding4Bit` + Top-K Sparse Soft-PLE).
+  - `backend: "llama_cpp"` — Native C++/CUDA/Vulkan **GGUF** backend via `ctypes` (`src/core/llama_cpp_adapter.py`) auto-discovering `llama.dll` / `libllama.so` / `libllama.dylib` and calling `llama_state_seq_save_file` / `load_file`, `llama_memory_seq_add` (native GPU RoPE phase shift), and `llama_batch.embd` (continuous latent vector injection) with **1–2 s GGUF load times**.
 - **Model Families:** Gemma (`google/gemma-4-E2B-it`, `gemma-2-2b-it`, `gemma-3-4b-it`), Qwen (`Qwen/Qwen2.5-Coder-3B-Instruct`), Llama (`meta-llama/Llama-3.2-3B-Instruct`), Mistral, Phi, DeepSeek.
 - **Hardware Budgets (6 GB – 80 GB GPUs):** Control `max_vram_gb`, `kv_cache_vram_limit_gb`, `device_map` (`"auto"`, `"gpu"`, or custom dict), `offload_multimodal_towers`, and `auto_offload_large_embeddings` directly in [`config.yaml`](config.yaml).
 
@@ -100,7 +103,7 @@ pip install -r requirements.txt bitsandbytes
 # 2. Verify GPU, CUDA, bfloat16, and core libraries
 python scripts/check_hardware.py
 
-# 3. Run the unit & integration test suite (24 tests across Qwen2, Llama, GPT-2, RoPE, 4-bit PLE, HTML/CSS/JS AST, DualEncoder)
+# 3. Run the unit & integration test suite (30 tests across Transformers, llama.cpp GGUF, RoPE, 4-bit PLE, 5-Lang AST, DualEncoder)
 pytest -v
 
 # 4. Run the fast synthetic benchmark (no weight downloads required)
@@ -122,8 +125,10 @@ ulma-rag/
 ├── pyproject.toml                    # Pytest & project metadata
 ├── src/
 │   ├── core/
-│   │   ├── config.py                 # Typed YAML configuration & validation
-│   │   ├── model_adapter.py          # Universal LLM backbone wrapper & dynamic device map
+│   │   ├── config.py                 # Typed YAML configuration & validation (transformers + llama_cpp)
+│   │   ├── backend_factory.py        # Universal backend dispatcher (Transformers vs llama.cpp GGUF)
+│   │   ├── model_adapter.py          # Universal PyTorch LLM backbone wrapper & dynamic device map
+│   │   ├── llama_cpp_adapter.py      # Native llama.cpp C-API GGUF backend (RoPE seq_add + batch.embd)
 │   │   ├── quant_utils.py            # Pure-PyTorch GPU-resident QuantizedEmbedding4Bit
 │   │   └── rope_utils.py             # Per-layer RoPE phase shifting & hybrid SWA alignment
 │   ├── indexer/
@@ -148,7 +153,8 @@ ulma-rag/
 │   └── generate_paper_figures.py     # Pure-Python SVG figure generator
 ├── tests/
 │   ├── test_phase1.py                # Config, ModelAdapter, QuantizedEmbedding4Bit, 5-Lang AST, DualEncoder
-│   └── test_phases_2_to_4.py         # RoPE identity, KV-RAG, Latent/Coder/Sandbox, Benchmark
+│   ├── test_phases_2_to_4.py         # RoPE identity, KV-RAG, Latent/Coder/Sandbox, Benchmark
+│   └── test_llama_cpp_backend.py     # Native llama.cpp GGUF C-API, RoPE seq_add & batch.embd tests
 ├── docs/                             # Interactive HTML/CSS/JS showcase & GitHub Pages site (83 AST nodes, 212 cross-lang edges)
 │   ├── index.html
 │   ├── styles.css

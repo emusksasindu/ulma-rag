@@ -9,6 +9,11 @@ model:
   # - "Qwen/Qwen2.5-Coder-3B-Instruct"    (~6.1 GB bf16, ungated)
   # - "meta-llama/Llama-3.2-3B-Instruct"  (gated HF repo)
   model_id: "google/gemma-4-E2B-it"
+  backend: "transformers"           # Options: "transformers", "llama_cpp"
+  gguf_path: null                   # Path to local .gguf model file (used when backend: "llama_cpp")
+  llama_lib_path: null              # Optional path to llama.cpp shared library (.dll/.so/.dylib)
+  n_gpu_layers: -1                  # GPU layers to offload for llama_cpp (-1 = all layers)
+  n_ctx: 8192                       # Context length for llama_cpp backend
   device: "cuda"
   dtype: "int4"                     # Options: "bfloat16", "float16", "float32", "int4"
   attn_implementation: "eager"      # Options: "sdpa", "flash_attention_2", "eager" (Gemma-4 audio tower requires eager)
