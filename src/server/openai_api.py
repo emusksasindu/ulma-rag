@@ -35,6 +35,11 @@ DEFAULT_GGUF_PATH = Path(
 )
 DEFAULT_KNOWLEDGE_ROOT = Path(r"e:\Model Training\knowledge")
 
+_THOUGHT_CHANNEL_RE = re.compile(r"<\|channel>thought[\s\S]*?<channel\|>", re.IGNORECASE)
+_GEMMA4_NATIVE_TOOL_RE = re.compile(
+    r"<\|tool_call>call:([a-zA-Z0-9_\-]+)\s*(\{[\s\S]*?\})\s*<tool_call\|>",
+    re.IGNORECASE,
+)
 _TOOL_CALL_XML_RE = re.compile(
     r"<tool_call\s+name=[\"']([^\"']+)[\"']\s*>([\s\S]*?)</tool_call>",
     re.IGNORECASE,
@@ -154,15 +159,16 @@ def parse_tool_calls(
     raw_text: str,
     tools: list[dict[str, Any]] | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """Extract XML or JSON tool call blocks into OpenAI ``tool_calls`` objects."""
+    """Extract XML, Gemma-4 native, or JSON tool call blocks into OpenAI ``tool_calls`` objects."""
     if not raw_text:
         return "", []
 
+    # Strip Gemma-4 internal thought channel blocks before parsing visible text & tool calls
+    cleaned = _THOUGHT_CHANNEL_RE.sub("", raw_text).strip()
     tool_calls: list[dict[str, Any]] = []
-    cleaned = raw_text
 
     # 1. Preferred zero-escaping XML protocol: <tool_call name="..."><param name="...">...</param></tool_call>
-    xml_matches = list(_TOOL_CALL_XML_RE.finditer(raw_text))
+    xml_matches = list(_TOOL_CALL_XML_RE.finditer(cleaned))
     for match in xml_matches:
         name = match.group(1).strip()
         body = match.group(2)
@@ -198,12 +204,34 @@ def parse_tool_calls(
     if tool_calls:
         return cleaned, tool_calls
 
-    # 2. Tagged JSON or fenced JSON tool calls
-    matches = list(_TOOL_CALL_TAG_RE.finditer(raw_text))
+    # 2. Gemma-4 native <|tool_call>call:NAME{...}<tool_call|> blocks
+    for gmatch in _GEMMA4_NATIVE_TOOL_RE.finditer(cleaned):
+        name = gmatch.group(1).strip()
+        arg_blob = gmatch.group(2).strip().replace('<|"|>', '"')
+        parsed_args = _try_parse_json_lenient(arg_blob)
+        if parsed_args is not None:
+            parsed_args = _normalize_tool_args(name, parsed_args, tools)
+            tool_calls.append(
+                {
+                    "id": f"call_{uuid.uuid4().hex[:12]}",
+                    "type": "function",
+                    "function": {
+                        "name": name,
+                        "arguments": json.dumps(parsed_args, ensure_ascii=False),
+                    },
+                }
+            )
+            cleaned = cleaned.replace(gmatch.group(0), "").strip()
+
+    if tool_calls:
+        return cleaned, tool_calls
+
+    # 3. Tagged JSON, fenced JSON, or bare JSON tool calls
+    matches = list(_TOOL_CALL_TAG_RE.finditer(cleaned))
     if not matches:
-        matches = list(_JSON_FENCE_TOOL_RE.finditer(raw_text))
+        matches = list(_JSON_FENCE_TOOL_RE.finditer(cleaned))
     if not matches:
-        matches = list(_BARE_JSON_TOOL_RE.finditer(raw_text))
+        matches = list(_BARE_JSON_TOOL_RE.finditer(cleaned))
 
     for match in matches:
         json_blob = match.group(1).strip()
@@ -281,14 +309,14 @@ def format_opencode_prompt(
 
     turn_lines: list[str] = []
     if system_parts:
-        turn_lines.append("<start_of_turn>user\n[SYSTEM INSTRUCTIONS]\n" + "\n\n".join(system_parts) + "\n<end_of_turn>")
+        turn_lines.append("<|turn>system\n" + "\n\n".join(system_parts) + "<turn|>")
 
     for msg in messages:
         if msg.role == "system":
             continue
         text = _flatten_content(msg.content).strip()
         if msg.role == "user":
-            turn_lines.append(f"<start_of_turn>user\n{text}\n<end_of_turn>")
+            turn_lines.append(f"<|turn>user\n{text}<turn|>")
         elif msg.role == "assistant":
             if msg.tool_calls:
                 tc_blocks = []
@@ -296,14 +324,14 @@ def format_opencode_prompt(
                     fn = tc.get("function", {})
                     tc_blocks.append(f"<tool_call>{json.dumps(fn, ensure_ascii=False)}</tool_call>")
                 combined = (text + "\n" if text else "") + "\n".join(tc_blocks)
-                turn_lines.append(f"<start_of_turn>model\n{combined}\n<end_of_turn>")
+                turn_lines.append(f"<|turn>model\n{combined}<turn|>")
             else:
-                turn_lines.append(f"<start_of_turn>model\n{text}\n<end_of_turn>")
+                turn_lines.append(f"<|turn>model\n{text}<turn|>")
         elif msg.role == "tool":
             tool_name = msg.name or "tool"
-            turn_lines.append(f"<start_of_turn>user\n[TOOL RESULT: {tool_name}]\n{text}\n<end_of_turn>")
+            turn_lines.append(f"<|turn>user\n[TOOL RESULT: {tool_name}]\n{text}<turn|>")
 
-    turn_lines.append("<start_of_turn>model\n")
+    turn_lines.append("<|turn>model\n<|channel>thought\n<channel|>")
     return "\n".join(turn_lines), (latest_user_query or "general coding and web assistance")
 
 
