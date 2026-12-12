@@ -1,0 +1,53 @@
+{
+  "backend": "llama_cpp_vulkan_native",
+  "model": "gemma-4-E2B-it-Q4_K_M.gguf",
+  "is_swa_model": true,
+  "n_ctx_per_seq": 16384,
+  "max_new_tokens": "unconstrained (full remaining n_ctx, natural stop on </html> or EOG)",
+  "n_gpu_layers": 99,
+  "hardware": "NVIDIA GeForce RTX 3050 8GB (Vulkan0, FLASH_ATTN_EXT)",
+  "knowledge_base": {
+    "total_indexed_files": 9,
+    "retrieved_files": [
+      "07_ecommerce_cards_and_colors.md",
+      "09_ecommerce_interactivity.md",
+      "04_images_and_media.md",
+      "06_backgrounds_blur_parallax.md",
+      "08_ecommerce_tables_and_specs.md",
+      "03_buttons_and_ui.html"
+    ],
+    "index_total_sec": 3.606
+  },
+  "pipeline_timings": {
+    "model_load_sec": 1.879,
+    "query_retrieve_ms": 152.01,
+    "kv_stitch_ms": 1492.18,
+    "latent_reasoning_ms": 317.5,
+    "latent_steps": 3,
+    "stitched_knowledge_docs": 6,
+    "stitched_tokens": 3630,
+    "active_seq_len_after_latent": 3950,
+    "generation_sec": 122.636,
+    "generated_tokens": 7287,
+    "tokens_per_sec": 59.42,
+    "e2e_query_to_website_sec": 124.598
+  },
+  "output_html_path": "E:\\ULMA RAG outputs\\ulma_ecommerce_flagship.html",
+  "validation": {
+    "checks": {
+      "has_doctype": true,
+      "has_html_close": true,
+      "has_tailwind_cdn": true,
+      "has_parallax": true,
+      "has_backdrop_blur": true,
+      "has_css_animations": true,
+      "has_verified_images": true,
+      "has_comparison_table": false,
+      "has_shopping_cart_js": true
+    },
+    "checks_passed": 8,
+    "checks_total": 9,
+    "char_count": 26179,
+    "line_count": 482
+  }
+}
