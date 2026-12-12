@@ -217,11 +217,10 @@ def render_ablation_summary_svg(report: dict[str, Any]) -> str:
     text_chunks = _safe_float(ast_vs_text, "text_chunk_count", 0.0)
     ast_chars = _safe_float(ast_vs_text, "ast_total_chars", 0.0)
     text_chars = _safe_float(ast_vs_text, "text_total_chars", 0.0)
-    compression_ratio = _safe_float(
-        ast_vs_text,
-        "context_compression_ratio",
-        _safe_float(comparison, "context_compression_ratio", 1.0),
-    )
+    base_vram = _safe_float(comparison, "baseline_peak_vram_gb", 0.0)
+    ulma_vram = _safe_float(comparison, "ulma_peak_vram_gb", 0.0)
+    unit_reduction = (text_chunks / ast_nodes) if ast_nodes > 0 else 1.0
+    show_vram = base_vram > 0.0 and ulma_vram > 0.0
 
     width = 820
     height = 440
@@ -234,22 +233,28 @@ def render_ablation_summary_svg(report: dict[str, Any]) -> str:
     right_w = 310
 
     max_chunks = max(ast_nodes, text_chunks, 1.0) * 1.25
-    max_chars = max(ast_chars, text_chars, 1.0) * 1.25
+    max_right = (max(base_vram, ulma_vram, 0.1) * 1.25) if show_vram else (max(ast_chars, text_chars, 1.0) * 1.25)
 
     def bar_h(val: float, max_val: float) -> float:
         return max((val / max_val) * (panel_height - 28), 3.0)
 
+    subtitle = (
+        f"Index Reduction: {unit_reduction:.2f}x fewer units | Peak VRAM: {ulma_vram:.2f} GB vs {base_vram:.2f} GB (Lower is better)"
+        if show_vram
+        else f"Index Reduction: {unit_reduction:.2f}x fewer units ({int(round(ast_nodes))} AST Nodes vs {int(round(text_chunks))} Text Chunks)"
+    )
+
     lines: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
         f'width="{width}" height="{height}" role="img" '
-        f'aria-label="ULMA-RAG Ablation Summary: AST vs Text Chunk Count and Context Compression">',
+        f'aria-label="ULMA-RAG Ablation Summary: AST Index Reduction and Peak VRAM">',
         f'  <rect x="0" y="0" width="{width}" height="{height}" fill="{_COLOR_BG}" rx="8"/>',
         f'  <text x="{width / 2:.1f}" y="34" text-anchor="middle" '
         f'font-family="{escape(_FONT_FAMILY)}" font-size="18" font-weight="700" '
-        f'fill="{_COLOR_TEXT}">ULMA-RAG Ablation Summary: AST Structure &amp; Compression</text>',
+        f'fill="{_COLOR_TEXT}">ULMA-RAG Ablation Summary: AST Indexing &amp; Memory Efficiency</text>',
         f'  <text x="{width / 2:.1f}" y="56" text-anchor="middle" '
         f'font-family="{escape(_FONT_FAMILY)}" font-size="12" fill="{_COLOR_MUTED}">'
-        f"Context Compression Ratio: {compression_ratio:.2f}x (Baseline Text vs. AST-Indexed Nodes)</text>",
+        f"{escape(subtitle)}</text>",
     ]
 
     # Left panel: Chunk vs AST Node count
@@ -285,23 +290,31 @@ def render_ablation_summary_svg(report: dict[str, Any]) -> str:
             f'fill="{_COLOR_TEXT}">{escape(label)}</text>'
         )
 
-    # Right panel: Total Context Characters & Compression Ratio callout
+    # Right panel: Peak VRAM (GPU runs) or Indexed Payload Size (synthetic CPU runs)
+    right_title = "Peak VRAM Footprint (GB, Lower is Better)" if show_vram else "Indexed Payload Size (Chars)"
     lines.extend(
         [
             f'  <rect x="{right_x}" y="{panel_top}" width="{right_w}" height="{panel_height}" '
             f'fill="{_COLOR_PANEL}" stroke="{_COLOR_GRID}" rx="6"/>',
             f'  <text x="{right_x + right_w / 2:.1f}" y="{panel_top - 12}" text-anchor="middle" '
             f'font-family="{escape(_FONT_FAMILY)}" font-size="13" font-weight="700" '
-            f'fill="{_COLOR_TEXT}">Indexed Payload Size (Chars) &amp; Compression</text>',
+            f'fill="{_COLOR_TEXT}">{escape(right_title)}</text>',
         ]
     )
 
-    right_bars = [
-        ("Text Payload", text_chars, _COLOR_BASELINE, right_x + 58),
-        ("AST Payload", ast_chars, _COLOR_ULMA, right_x + 184),
-    ]
-    for label, val, color, bx in right_bars:
-        bh = bar_h(val, max_chars)
+    if show_vram:
+        right_bars = [
+            ("Baseline RAG", base_vram, _COLOR_BASELINE, right_x + 58, f"{base_vram:.2f} GB"),
+            ("ULMA-RAG", ulma_vram, _COLOR_ULMA, right_x + 184, f"{ulma_vram:.2f} GB"),
+        ]
+    else:
+        right_bars = [
+            ("Text Payload", text_chars, _COLOR_BASELINE, right_x + 58, f"{int(round(text_chars)):,} ch"),
+            ("AST Payload", ast_chars, _COLOR_ULMA, right_x + 184, f"{int(round(ast_chars)):,} ch"),
+        ]
+
+    for label, val, color, bx, val_text in right_bars:
+        bh = bar_h(val, max_right)
         by = panel_bottom - bh
         lines.append(
             f'  <rect x="{bx:.1f}" y="{by:.2f}" width="68" height="{bh:.2f}" '
@@ -310,7 +323,7 @@ def render_ablation_summary_svg(report: dict[str, Any]) -> str:
         lines.append(
             f'  <text x="{bx + 34:.1f}" y="{by - 8:.2f}" text-anchor="middle" '
             f'font-family="{escape(_FONT_FAMILY)}" font-size="11" font-weight="600" '
-            f'fill="{_COLOR_TEXT}">{int(round(val)):,} ch</text>'
+            f'fill="{_COLOR_TEXT}">{escape(val_text)}</text>'
         )
         lines.append(
             f'  <text x="{bx + 34:.1f}" y="{panel_bottom + 22}" text-anchor="middle" '
@@ -318,19 +331,25 @@ def render_ablation_summary_svg(report: dict[str, Any]) -> str:
             f'fill="{_COLOR_TEXT}">{escape(label)}</text>'
         )
 
-    # Footer compression callout badge
-    badge_w = 340
+    # Footer summary callout badge (wide enough to prevent text overflow)
+    badge_w = 560
     badge_x = (width - badge_w) / 2
     badge_y = height - 48
+    vram_pct = ((base_vram - ulma_vram) / base_vram * 100.0) if (show_vram and base_vram > 0) else 0.0
+    badge_tail = (
+        f" · Peak VRAM: -{vram_pct:.1f}% ({ulma_vram:.2f} GB vs {base_vram:.2f} GB)"
+        if show_vram
+        else f" ({int(round(ast_nodes))} AST Nodes vs {int(round(text_chunks))} Text Chunks)"
+    )
     lines.extend(
         [
             f'  <rect x="{badge_x:.1f}" y="{badge_y}" width="{badge_w}" height="32" '
             f'fill="#ECFDF5" stroke="{_COLOR_ULMA}" stroke-width="1.2" rx="16"/>',
             f'  <text x="{width / 2:.1f}" y="{badge_y + 21}" text-anchor="middle" '
             f'font-family="{escape(_FONT_FAMILY)}" font-size="12" font-weight="700" '
-            f'fill="{_COLOR_TEXT}">Compression Ratio: '
-            f'<tspan fill="{_COLOR_ACCENT}">{compression_ratio:.2f}x</tspan> '
-            f"(AST Nodes: {int(round(ast_nodes))} vs Text Chunks: {int(round(text_chunks))})</text>",
+            f'fill="{_COLOR_TEXT}">AST Index Reduction: '
+            f'<tspan fill="{_COLOR_ULMA}">{unit_reduction:.2f}x fewer units</tspan>'
+            f"{escape(badge_tail)}</text>",
             "</svg>",
         ]
     )
