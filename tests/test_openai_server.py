@@ -73,6 +73,39 @@ def test_parse_tool_calls_extracts_valid_json() -> None:
     assert json.loads(calls[0]["function"]["arguments"]) == {"path": "index.html"}
 
 
+def test_parse_tool_calls_xml_multiline_html_and_alias_mapping() -> None:
+    raw = (
+        'Creating index.html now.\n'
+        '<tool_call name="write">\n'
+        '<param name="path">index.html</param>\n'
+        '<param name="content">\n'
+        '<!DOCTYPE html>\n'
+        '<html lang="en"><body><div class="hero">Hi</div></body></html>\n'
+        '</param>\n'
+        '</tool_call>'
+    )
+    opencode_tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "write",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"filePath": {"type": "string"}, "content": {"type": "string"}},
+                },
+            },
+        }
+    ]
+    cleaned, calls = parse_tool_calls(raw, tools=opencode_tools)
+    assert cleaned == "Creating index.html now."
+    assert len(calls) == 1
+    assert calls[0]["function"]["name"] == "write"
+    parsed_args = json.loads(calls[0]["function"]["arguments"])
+    assert parsed_args["filePath"] == "index.html"
+    assert 'class="hero"' in parsed_args["content"]
+    assert parsed_args["content"].endswith("</html>")
+
+
 def test_hyper_api_health_models_chat_and_streaming(tmp_path: Path) -> None:
     (tmp_path / "design.md").write_text("# Design System\nGlassmorphism + Parallax", encoding="utf-8")
     (tmp_path / "testing.md").write_text("# Testing\nPlaywright browser check", encoding="utf-8")

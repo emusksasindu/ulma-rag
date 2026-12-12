@@ -35,9 +35,21 @@ DEFAULT_GGUF_PATH = Path(
 )
 DEFAULT_KNOWLEDGE_ROOT = Path(r"e:\Model Training\knowledge")
 
+_TOOL_CALL_XML_RE = re.compile(
+    r"<tool_call\s+name=[\"']([^\"']+)[\"']\s*>([\s\S]*?)</tool_call>",
+    re.IGNORECASE,
+)
+_PARAM_XML_RE = re.compile(
+    r"<param\s+name=[\"']([^\"']+)[\"']\s*>([\s\S]*?)</param>",
+    re.IGNORECASE,
+)
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(\{[\s\S]*?\})\s*</tool_call>", re.IGNORECASE)
 _JSON_FENCE_TOOL_RE = re.compile(
     r"```(?:json)?\s*(\{\s*\"name\"\s*:[\s\S]*?\"arguments\"\s*:[\s\S]*?\})\s*```",
+    re.IGNORECASE,
+)
+_BARE_JSON_TOOL_RE = re.compile(
+    r"(\{\s*\"name\"\s*:\s*\"[a-zA-Z0-9_\-]+\"\s*,\s*\"arguments\"\s*:\s*\{[\s\S]*)",
     re.IGNORECASE,
 )
 
@@ -79,29 +91,134 @@ def _flatten_content(content: Any) -> str:
     return str(content)
 
 
-def parse_tool_calls(raw_text: str) -> tuple[str, list[dict[str, Any]]]:
-    """Extract ``<tool_call>{...}</tool_call>`` blocks into OpenAI ``tool_calls`` objects."""
+def _normalize_tool_args(
+    tool_name: str,
+    args: dict[str, Any],
+    tools: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Align common parameter aliases (e.g. ``path`` -> ``filePath``) with OpenCode's live schema."""
+    if not tools or not isinstance(args, dict):
+        return args
+
+    schema_props: set[str] = set()
+    for tool in tools:
+        fn = tool.get("function", tool) if isinstance(tool, dict) else {}
+        if isinstance(fn, dict) and fn.get("name") == tool_name:
+            params = fn.get("parameters", {})
+            if isinstance(params, dict) and isinstance(params.get("properties"), dict):
+                schema_props = set(params["properties"].keys())
+            break
+
+    if not schema_props:
+        return args
+
+    alias_map = {
+        "path": ("filePath", "file_path", "filename"),
+        "file_path": ("filePath", "path"),
+        "filePath": ("path", "file_path"),
+        "cmd": ("command",),
+        "command": ("cmd",),
+        "text": ("content",),
+        "code": ("content",),
+    }
+
+    normalized = dict(args)
+    for key, val in list(normalized.items()):
+        if key not in schema_props and key in alias_map:
+            for candidate in alias_map[key]:
+                if candidate in schema_props and candidate not in normalized:
+                    normalized[candidate] = normalized.pop(key)
+                    break
+    return normalized
+
+
+def _try_parse_json_lenient(blob: str) -> dict[str, Any] | None:
+    """Parse JSON tool call payload, tolerating unescaped raw newlines inside string values."""
+    try:
+        parsed = json.loads(blob)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        pass
+
+    # Repair raw newlines inside JSON strings
+    repaired = blob.replace("\r\n", "\n")
+    repaired = re.sub(r"(?<!\\)\n", r"\\n", repaired)
+    try:
+        parsed = json.loads(repaired)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def parse_tool_calls(
+    raw_text: str,
+    tools: list[dict[str, Any]] | None = None,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Extract XML or JSON tool call blocks into OpenAI ``tool_calls`` objects."""
     if not raw_text:
         return "", []
 
     tool_calls: list[dict[str, Any]] = []
     cleaned = raw_text
 
+    # 1. Preferred zero-escaping XML protocol: <tool_call name="..."><param name="...">...</param></tool_call>
+    xml_matches = list(_TOOL_CALL_XML_RE.finditer(raw_text))
+    for match in xml_matches:
+        name = match.group(1).strip()
+        body = match.group(2)
+        if not name:
+            continue
+        args: dict[str, Any] = {}
+        for pmatch in _PARAM_XML_RE.finditer(body):
+            pname = pmatch.group(1).strip()
+            pval = pmatch.group(2)
+            # Trim single leading/trailing newline around multiline content blocks
+            if pval.startswith("\r\n"):
+                pval = pval[2:]
+            elif pval.startswith("\n"):
+                pval = pval[1:]
+            if pval.endswith("\r\n"):
+                pval = pval[:-2]
+            elif pval.endswith("\n"):
+                pval = pval[:-1]
+            args[pname] = pval
+        args = _normalize_tool_args(name, args, tools)
+        tool_calls.append(
+            {
+                "id": f"call_{uuid.uuid4().hex[:12]}",
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "arguments": json.dumps(args, ensure_ascii=False),
+                },
+            }
+        )
+        cleaned = cleaned.replace(match.group(0), "").strip()
+
+    if tool_calls:
+        return cleaned, tool_calls
+
+    # 2. Tagged JSON or fenced JSON tool calls
     matches = list(_TOOL_CALL_TAG_RE.finditer(raw_text))
     if not matches:
         matches = list(_JSON_FENCE_TOOL_RE.finditer(raw_text))
+    if not matches:
+        matches = list(_BARE_JSON_TOOL_RE.finditer(raw_text))
 
     for match in matches:
         json_blob = match.group(1).strip()
-        try:
-            payload = json.loads(json_blob)
-        except json.JSONDecodeError:
+        payload = _try_parse_json_lenient(json_blob)
+        if payload is None:
             continue
         name = payload.get("name")
         if not isinstance(name, str) or not name.strip():
             continue
         arguments = payload.get("arguments", {})
-        args_str = arguments if isinstance(arguments, str) else json.dumps(arguments, ensure_ascii=False)
+        if isinstance(arguments, dict):
+            arguments = _normalize_tool_args(name.strip(), arguments, tools)
+            args_str = json.dumps(arguments, ensure_ascii=False)
+        else:
+            args_str = str(arguments)
         tool_calls.append(
             {
                 "id": f"call_{uuid.uuid4().hex[:12]}",
@@ -151,8 +268,11 @@ def format_opencode_prompt(
                 )
         if compact_tools:
             system_parts.append(
-                "You have access to the following OpenCode tools. To call a tool, respond with:\n"
-                "<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {...}}\n</tool_call>\n"
+                "You have access to the following OpenCode tools. To call ANY tool, ALWAYS use this exact XML format "
+                "(write raw multiline code directly inside <param> tags — NEVER escape quotes or write JSON):\n"
+                "<tool_call name=\"TOOL_NAME\">\n"
+                "<param name=\"PARAM_NAME\">value here</param>\n"
+                "</tool_call>\n"
                 f"Available tools: {json.dumps(compact_tools, ensure_ascii=False)}"
             )
 
@@ -326,7 +446,7 @@ class HyperRAGEngine:
             stop_strings=stop_list,
         )
 
-        cleaned_text, tool_calls = parse_tool_calls(raw_text)
+        cleaned_text, tool_calls = parse_tool_calls(raw_text, tools=req.tools)
         finish_reason = "tool_calls" if tool_calls else "stop"
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
