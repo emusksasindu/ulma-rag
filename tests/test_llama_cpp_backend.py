@@ -331,3 +331,36 @@ def test_llama_cpp_generate_with_repetition_penalty_and_eos() -> None:
         adapter.generate_from_active_kv("hi", temperature=-0.1)
     with pytest.raises(ValueError, match="repetition_penalty"):
         adapter.generate_from_active_kv("hi", repetition_penalty=0.5)
+
+
+def test_llama_cpp_swa_multichunk_stitching(tmp_path: Path) -> None:
+    """Verify hybrid SWA models (e.g. Gemma-4) load chunk 0 into seq_id=0 and append chunks 1+ without seq_cp."""
+
+    class _SWAMockLib(_MockLlamaCLibrary):
+        def has_sliding_window_attention(self, model_ptr: Any) -> bool:
+            _ = model_ptr
+            return True
+
+        def load_seq_state_with_tokens(
+            self, ctx_ptr: Any, path: Path, dest_seq_id: int, max_tokens: int
+        ) -> tuple[int, list[int]]:
+            count = self.load_seq_state(ctx_ptr, path, dest_seq_id, max_tokens)
+            return count, list(range(10, 10 + count))
+
+    mock_lib = _SWAMockLib()
+    kv1 = tmp_path / "swa_node1.kv"
+    kv2 = tmp_path / "swa_node2.kv"
+    mock_lib.register_kv_file(kv1, 6)
+    mock_lib.register_kv_file(kv2, 4)
+
+    adapter = LlamaCppLatentAdapter(mock_lib, model_ptr="M", ctx_ptr="C", n_ctx=128)
+    stitched = adapter.stitch_ast_kv_caches([kv1, kv2], apply_rope_shift=True)
+
+    assert stitched.total_seq_len == 10
+    assert stitched.loaded_nodes == 2
+    assert stitched.rope_shifts_applied == [(6, 0), (4, 6)]
+    # Zero copy_seq calls on SWA models (avoids GGML_ASSERT(is_full))
+    assert mock_lib.copied_seqs == []
+    # Chunk 0 loaded directly into seq_id=0; chunk 1 decoded onto seq_id=0 at pos_start=6
+    assert mock_lib.loaded_states[0][1] == 0
+    assert mock_lib.decoded_tokens == [([10, 11, 12, 13], 6, 0)]

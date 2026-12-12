@@ -144,7 +144,7 @@ class LlamaBatch(ctypes.Structure):
 
 
 class LlamaModelParams(ctypes.Structure):
-    """ctypes binding for ``struct llama_model_params`` (minimal ABI-compatible prefix)."""
+    """ctypes binding for ``struct llama_model_params`` (modern llama.cpp ABI)."""
 
     _fields_ = [
         ("devices", ctypes.c_void_p),
@@ -158,8 +158,13 @@ class LlamaModelParams(ctypes.Structure):
         ("kv_overrides", ctypes.c_void_p),
         ("vocab_only", ctypes.c_bool),
         ("use_mmap", ctypes.c_bool),
+        ("use_direct_io", ctypes.c_bool),
         ("use_mlock", ctypes.c_bool),
         ("check_tensors", ctypes.c_bool),
+        ("use_extra_bufts", ctypes.c_bool),
+        ("no_host", ctypes.c_bool),
+        ("no_alloc", ctypes.c_bool),
+        ("_reserved", ctypes.c_byte * 32),
     ]
 
 
@@ -192,8 +197,11 @@ class LlamaContextParams(ctypes.Structure):
         ("abort_callback_user_data", ctypes.c_void_p),
         ("embeddings", ctypes.c_bool),
         ("offload_kqv", ctypes.c_bool),
-        ("flash_attn", ctypes.c_bool),
         ("no_perf", ctypes.c_bool),
+        ("op_offload", ctypes.c_bool),
+        ("swa_full", ctypes.c_bool),
+        ("kv_unified", ctypes.c_bool),
+        ("_reserved", ctypes.c_byte * 64),
     ]
 
 
@@ -211,6 +219,28 @@ class LlamaCLibrary:
 
         self._lib = ctypes.CDLL(str(self.lib_path))
         self._configure_signatures()
+
+        # Load dynamic ggml GPU/CPU backend plugins (ggml-vulkan, ggml-cuda, ggml-cpu)
+        ggml_name = "ggml.dll" if sys.platform == "win32" else (
+            "libggml.dylib" if sys.platform == "darwin" else "libggml.so"
+        )
+        ggml_path = self.lib_path.parent / ggml_name
+        if ggml_path.is_file():
+            try:
+                ggml_lib = ctypes.CDLL(str(ggml_path))
+                load_from_path = getattr(ggml_lib, "ggml_backend_load_all_from_path", None)
+                if load_from_path is not None:
+                    load_from_path.argtypes = [ctypes.c_char_p]
+                    load_from_path.restype = None
+                    load_from_path(str(self.lib_path.parent).encode("utf-8"))
+                else:
+                    load_all = getattr(ggml_lib, "ggml_backend_load_all", None)
+                    if load_all is not None:
+                        load_all.argtypes = []
+                        load_all.restype = None
+                        load_all()
+            except OSError:
+                pass
 
         backend_init = self._get_optional_fn("llama_backend_init")
         if backend_init is not None:
@@ -435,15 +465,21 @@ class LlamaCLibrary:
 
         default_ctx_fn = self._get_required_fn("llama_context_default_params")
         params = default_ctx_fn()
-        params.n_ctx = int(n_ctx)
+        # Reserve n_ctx per sequence across n_seq_max=2 (seq_id=0 active + seq_id=1 staging)
+        params.n_ctx = int(n_ctx) * 2
         params.n_batch = max(512, min(int(n_ctx), 2048))
         params.n_seq_max = 2
-        params.embeddings = bool(embeddings)
 
         init_fn = self._get_required_fn("llama_init_from_model", "llama_new_context_with_model")
         ctx_ptr = init_fn(model_ptr, params)
         if not ctx_ptr:
             raise RuntimeError("llama.cpp failed to initialize context from model")
+
+        set_emb_fn = self._get_optional_fn("llama_set_embeddings")
+        if set_emb_fn is not None:
+            set_emb_fn.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+            set_emb_fn.restype = None
+            set_emb_fn(ctx_ptr, bool(embeddings))
         return ctx_ptr
 
     def tokenize(self, model_ptr: Any, text: str, add_special: bool = True) -> list[int]:
@@ -485,6 +521,16 @@ class LlamaCLibrary:
         eos_fn = self._get_required_fn("llama_vocab_eos", "llama_token_eos")
         return int(eos_fn(handle))
 
+    def is_eog_token(self, model_ptr: Any, token_id: int) -> bool:
+        """Return True if ``token_id`` is any end-of-generation token (EOS, EOT, etc.)."""
+        handle = self._vocab_or_model_handle(model_ptr)
+        eog_fn = self._get_optional_fn("llama_vocab_is_eog") or self._get_optional_fn("llama_token_is_eog")
+        if eog_fn is not None:
+            eog_fn.argtypes = [ctypes.c_void_p, ctypes.c_int32]
+            eog_fn.restype = ctypes.c_bool
+            return bool(eog_fn(handle, int(token_id)))
+        return int(token_id) == self.eos_token_id(model_ptr)
+
     def n_embd(self, model_ptr: Any) -> int:
         """Return the hidden embedding dimension of the model."""
         embd_fn = self._get_required_fn("llama_model_n_embd", "llama_n_embd")
@@ -521,8 +567,38 @@ class LlamaCLibrary:
             raise RuntimeError(f"llama_state_seq_save_file failed to write KV state to {path}")
         return bytes_written
 
-    def load_seq_state(self, ctx_ptr: Any, path: Path, dest_seq_id: int, max_tokens: int) -> int:
-        """Load persisted KV-cache state from ``path`` into ``dest_seq_id`` and return token count."""
+    def has_sliding_window_attention(self, model_ptr: Any) -> bool:
+        """Return True if the GGUF model metadata declares Sliding Window Attention (SWA)."""
+        if not model_ptr:
+            return False
+        count_fn = self._get_optional_fn("llama_model_meta_count")
+        key_fn = self._get_optional_fn("llama_model_meta_key_by_index")
+        if count_fn is None or key_fn is None:
+            return False
+
+        count_fn.argtypes = [ctypes.c_void_p]
+        count_fn.restype = ctypes.c_int32
+        key_fn.argtypes = [ctypes.c_void_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_size_t]
+        key_fn.restype = ctypes.c_int32
+
+        n_meta = int(count_fn(model_ptr))
+        buf = ctypes.create_string_buffer(256)
+        for idx in range(max(0, n_meta)):
+            length = int(key_fn(model_ptr, idx, buf, len(buf)))
+            if length > 0:
+                key = buf.value.decode("utf-8", errors="ignore")
+                if key.endswith(".attention.sliding_window"):
+                    return True
+        return False
+
+    def load_seq_state_with_tokens(
+        self,
+        ctx_ptr: Any,
+        path: Path,
+        dest_seq_id: int,
+        max_tokens: int,
+    ) -> tuple[int, list[int]]:
+        """Load persisted KV-cache state from ``path`` into ``dest_seq_id`` and return ``(count, tokens)``."""
         if max_tokens <= 0:
             raise ValueError(f"max_tokens must be positive, got {max_tokens}")
         load_fn = self._get_required_fn("llama_state_seq_load_file")
@@ -540,7 +616,13 @@ class LlamaCLibrary:
         )
         if bytes_read <= 0:
             raise RuntimeError(f"llama_state_seq_load_file failed to read KV state from {path}")
-        return int(token_count.value)
+        count = int(token_count.value)
+        return count, [int(token_arr[i]) for i in range(count)]
+
+    def load_seq_state(self, ctx_ptr: Any, path: Path, dest_seq_id: int, max_tokens: int) -> int:
+        """Load persisted KV-cache state from ``path`` into ``dest_seq_id`` and return token count."""
+        count, _ = self.load_seq_state_with_tokens(ctx_ptr, path, dest_seq_id, max_tokens)
+        return count
 
     def decode_tokens(self, ctx_ptr: Any, tokens: list[int], pos_start: int, seq_id: int) -> None:
         """Decode discrete token IDs starting at ``pos_start`` on ``seq_id``."""
@@ -765,39 +847,100 @@ class LlamaCppLatentAdapter:
         self.lib.clear_seq(self.ctx_ptr, 0)
         offset = 0
         rope_shifts_applied: list[tuple[int, int]] = []
+        has_swa_fn = getattr(self.lib, "has_sliding_window_attention", None)
+        is_swa_model = bool(has_swa_fn(self.model_ptr)) if callable(has_swa_fn) else False
 
-        for path in resolved_paths:
+        for idx, path in enumerate(resolved_paths):
             remaining = self.n_ctx - offset
             if remaining <= 0:
                 raise ValueError(
                     f"Stitched KV caches exceeded context window n_ctx ({self.n_ctx})"
                 )
 
-            self.lib.clear_seq(self.ctx_ptr, 1)
-            chunk_len = int(
-                self.lib.load_seq_state(
-                    self.ctx_ptr,
-                    path,
-                    dest_seq_id=1,
-                    max_tokens=remaining,
+            if is_swa_model:
+                # Hybrid SWA models (e.g., Gemma-3/Gemma-4) forbid llama_memory_seq_cp()
+                # on sliding-window layers. Load chunk 0 directly into seq_id=0 (zero
+                # prefill) and append subsequent chunks onto seq_id=0 at pos_offset.
+                if idx == 0:
+                    chunk_len = int(
+                        self.lib.load_seq_state(
+                            self.ctx_ptr,
+                            path,
+                            dest_seq_id=0,
+                            max_tokens=remaining,
+                        )
+                    )
+                    if chunk_len <= 0:
+                        raise RuntimeError(f"Loaded empty KV state ({chunk_len} tokens) from {path}")
+                    if offset + chunk_len > self.n_ctx:
+                        raise ValueError(
+                            f"KV chunk of length {chunk_len} at offset {offset} exceeds n_ctx ({self.n_ctx})"
+                        )
+                    rope_shifts_applied.append((chunk_len, 0))
+                    offset += chunk_len
+                else:
+                    self.lib.clear_seq(self.ctx_ptr, 1)
+                    load_with_toks = getattr(self.lib, "load_seq_state_with_tokens", None)
+                    if callable(load_with_toks):
+                        chunk_len, chunk_tokens = load_with_toks(
+                            self.ctx_ptr,
+                            path,
+                            dest_seq_id=1,
+                            max_tokens=remaining,
+                        )
+                    else:
+                        chunk_len = int(
+                            self.lib.load_seq_state(
+                                self.ctx_ptr,
+                                path,
+                                dest_seq_id=1,
+                                max_tokens=remaining,
+                            )
+                        )
+                        chunk_tokens = []
+                    self.lib.clear_seq(self.ctx_ptr, 1)
+                    if chunk_len <= 0:
+                        raise RuntimeError(f"Loaded empty KV state ({chunk_len} tokens) from {path}")
+                    if offset + chunk_len > self.n_ctx:
+                        raise ValueError(
+                            f"KV chunk of length {chunk_len} at offset {offset} exceeds n_ctx ({self.n_ctx})"
+                        )
+                    if chunk_tokens:
+                        self.lib.decode_tokens(
+                            self.ctx_ptr,
+                            chunk_tokens,
+                            pos_start=offset,
+                            seq_id=0,
+                        )
+                    shift_delta = offset if apply_rope_shift else 0
+                    rope_shifts_applied.append((chunk_len, shift_delta))
+                    offset += chunk_len
+            else:
+                self.lib.clear_seq(self.ctx_ptr, 1)
+                chunk_len = int(
+                    self.lib.load_seq_state(
+                        self.ctx_ptr,
+                        path,
+                        dest_seq_id=1,
+                        max_tokens=remaining,
+                    )
                 )
-            )
-            if chunk_len <= 0:
-                raise RuntimeError(f"Loaded empty KV state ({chunk_len} tokens) from {path}")
-            if offset + chunk_len > self.n_ctx:
-                raise ValueError(
-                    f"KV chunk of length {chunk_len} at offset {offset} exceeds n_ctx ({self.n_ctx})"
-                )
+                if chunk_len <= 0:
+                    raise RuntimeError(f"Loaded empty KV state ({chunk_len} tokens) from {path}")
+                if offset + chunk_len > self.n_ctx:
+                    raise ValueError(
+                        f"KV chunk of length {chunk_len} at offset {offset} exceeds n_ctx ({self.n_ctx})"
+                    )
 
-            shift_delta = offset if (apply_rope_shift and offset > 0) else 0
-            if shift_delta > 0:
-                self.lib.shift_seq_rope(self.ctx_ptr, 1, 0, chunk_len, shift_delta)
+                shift_delta = offset if (apply_rope_shift and offset > 0) else 0
+                if shift_delta > 0:
+                    self.lib.shift_seq_rope(self.ctx_ptr, 1, 0, chunk_len, shift_delta)
 
-            self.lib.copy_seq(self.ctx_ptr, 1, 0, shift_delta, shift_delta + chunk_len)
-            self.lib.clear_seq(self.ctx_ptr, 1)
+                self.lib.copy_seq(self.ctx_ptr, 1, 0, shift_delta, shift_delta + chunk_len)
+                self.lib.clear_seq(self.ctx_ptr, 1)
 
-            rope_shifts_applied.append((chunk_len, shift_delta))
-            offset += chunk_len
+                rope_shifts_applied.append((chunk_len, shift_delta))
+                offset += chunk_len
 
         self._active_seq_len = offset
         return GGUFStitchedContext(
@@ -921,6 +1064,7 @@ class LlamaCppLatentAdapter:
                 self._active_seq_len += len(inst_tokens)
 
         eos_id = int(self.lib.eos_token_id(self.model_ptr))
+        is_eog_fn = getattr(self.lib, "is_eog_token", None)
         n_vocab = int(self.lib.n_vocab(self.model_ptr))
         rng = np.random.default_rng()
 
@@ -953,7 +1097,7 @@ class LlamaCppLatentAdapter:
                 probs = exp_vals / max(float(np.sum(exp_vals)), 1e-12)
                 next_token = int(rng.choice(n_vocab, p=probs))
 
-            if next_token == eos_id:
+            if next_token == eos_id or (callable(is_eog_fn) and bool(is_eog_fn(self.model_ptr, next_token))):
                 break
 
             generated_tokens.append(next_token)

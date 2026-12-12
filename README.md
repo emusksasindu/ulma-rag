@@ -172,6 +172,22 @@ ULMA-RAG's AST parser natively indexes full frontend web projects (`HTML` + `CSS
 - **Cross-Language Call-Graph Edges (HTML ↔ CSS ↔ JS):** `212` resolved edges
 - **GitHub Pages Ready:** Enable GitHub Pages (`Settings → Pages → Branch: main, Folder: /docs`) to publish the interactive ULMA-RAG showcase live.
 
+### Native `llama.cpp` GGUF Backend Benchmark (RTX 3050 Vulkan · Complex Interactive Web Generation)
+
+ULMA-RAG also ships a zero-compilation native C-API backend ([`src/core/llama_cpp_adapter.py`](src/core/llama_cpp_adapter.py)) that binds directly to `llama.dll` / `libllama.so` (`ggml-vulkan` / `CUDA` / `Metal`) for sub-2-second GGUF loading, SWA-safe & RoPE-shifted KV stitching, and continuous latent reasoning via `llama_batch.embd`.
+
+Validated end-to-end on **`gemma-4-E2B-it-Q4_K_M.gguf`** (`3.18 GiB`, `n_gpu_layers=99`, `Vulkan0` + `FLASH_ATTN_EXT`, **NVIDIA RTX 3050 8 GB**) generating a complete interactive Tailwind CSS + JavaScript HTML5 webpage from indexed `docs/` AST nodes ([`scripts/benchmark_gguf_web.py`](scripts/benchmark_gguf_web.py), [`benchmark_gguf_web_results.json`](benchmark_gguf_web_results.json)):
+
+| Pipeline Stage | Measured Latency / Throughput | Details |
+| :--- | :---: | :--- |
+| **GGUF Model Load (`from_gguf`)** | **`1.636 s`** | Full GPU offload (`Vulkan0`, ~150× faster than PyTorch 4-bit cold load) |
+| **5-Language AST Parse (`docs/`)** | **`19.87 ms`** | `83` HTML/CSS/JS nodes & `83` cross-language edges |
+| **AST Dual-Encode + `.kv` Cache Save** | **`1.275 s`** (`106.3 ms/node`) | `12` web AST nodes encoded into FAISS + persisted `.kv` state files |
+| **FAISS Semantic Retrieval** | **`95.78 ms`** | Top-3 AST nodes (`script@L7`, `article#stage-detail-card`, `article.kpi-card`) |
+| **SWA-Safe Multi-Node KV Stitching** | **`133.12 ms`** | `3` AST `.kv` caches (`337` tokens) stitched onto `seq_id=0` (auto-detected Gemma-4 SWA) |
+| **Continuous Latent Reasoning (`llama_batch.embd`)** | **`189.16 ms`** | `3` continuous latent vector steps (`~63 ms/step`, zero token round-trip) |
+| **Interactive HTML5 + Tailwind + JS Generation** | **`66.98 tok/s`** (`39.10 s`) | `2,619` tokens generated (`7,155` chars, `148` lines) · `39.52 s` total E2E |
+
 ---
 
 ## Citation
