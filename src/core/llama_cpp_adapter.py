@@ -1030,13 +1030,19 @@ class LlamaCppLatentAdapter:
     def generate_from_active_kv(
         self,
         instruction: str,
-        max_new_tokens: int = 256,
+        max_new_tokens: int | None = 256,
         temperature: float = 0.1,
         repetition_penalty: float = 1.1,
+        stop_strings: list[str] | None = None,
     ) -> str:
-        """Autoregressively decode tokens from the active stitched/latent KV cache."""
+        """Autoregressively decode tokens from the active stitched/latent KV cache.
+
+        When ``max_new_tokens`` is ``None``, generation runs freely up to the remaining
+        context window (``self.n_ctx - self._active_seq_len``) until an EOG token or
+        optional ``stop_strings`` match is reached.
+        """
         self._ensure_open()
-        if max_new_tokens <= 0:
+        if max_new_tokens is not None and max_new_tokens <= 0:
             raise ValueError(f"max_new_tokens must be > 0, got {max_new_tokens}")
         if temperature < 0.0:
             raise ValueError(f"temperature must be >= 0, got {temperature}")
@@ -1069,9 +1075,17 @@ class LlamaCppLatentAdapter:
         rng = np.random.default_rng()
 
         generated_tokens: list[int] = []
+        generated_pieces: list[str] = []
         seen_tokens: set[int] = set()
+        active_stops = [s for s in (stop_strings or []) if s]
+        max_stop_len = max((len(s) for s in active_stops), default=0)
+        token_budget = (
+            max(0, self.n_ctx - self._active_seq_len)
+            if max_new_tokens is None
+            else int(max_new_tokens)
+        )
 
-        for _ in range(max_new_tokens):
+        for _ in range(token_budget):
             if self._active_seq_len >= self.n_ctx:
                 break
 
@@ -1102,6 +1116,13 @@ class LlamaCppLatentAdapter:
 
             generated_tokens.append(next_token)
             seen_tokens.add(next_token)
+            piece = self.lib.detokenize_token(self.model_ptr, next_token)
+            generated_pieces.append(piece)
+
+            if active_stops:
+                tail = "".join(generated_pieces[-max(8, max_stop_len):])
+                if any(s in tail for s in active_stops):
+                    break
 
             self.lib.decode_tokens(
                 self.ctx_ptr,
@@ -1111,7 +1132,7 @@ class LlamaCppLatentAdapter:
             )
             self._active_seq_len += 1
 
-        return "".join(self.lib.detokenize_token(self.model_ptr, tok) for tok in generated_tokens)
+        return "".join(generated_pieces)
 
     def close(self) -> None:
         """Release native llama.cpp context and model handles."""

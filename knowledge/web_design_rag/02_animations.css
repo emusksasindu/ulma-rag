@@ -1,0 +1,59 @@
+/* GPU-Accelerated Web Animations for ULMA-RAG Interactive Websites */
+@keyframes floatOrb {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(24px, -28px, 0) scale(1.08); }
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes pulseRing {
+  0% { transform: scale(0.95); opacity: 0.7; }
+  70% { transform: scale(1.15); opacity: 0; }
+  100% { transform: scale(1.15); opacity: 0; }
+}
+
+.orb-animate {
+  animation: floatOrb 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gradient-text-animated {
+  background: linear-gradient(90deg, #22d3ee, #818cf8, #34d399, #22d3ee);
+  background-size: 250% 250%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradientShift 6s ease infinite;
+}
+
+/* Scroll-Reveal Utility (toggled via IntersectionObserver) */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.card-interactive {
+  transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-6px);
+  border-color: rgba(34, 211, 238, 0.45);
+  box-shadow: 0 20px 40px -15px rgba(34, 211, 238, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-animate, .gradient-text-animated { animation: none; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+}

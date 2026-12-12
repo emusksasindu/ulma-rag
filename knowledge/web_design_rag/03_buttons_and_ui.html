@@ -1,0 +1,29 @@
+<!-- Reusable Interactive Buttons, Tabs, Sliders & KPI Cards -->
+<section id="ui-components-reference">
+  <!-- Primary Glow CTA Button -->
+  <button type="button" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-lg shadow-cyan-500/25 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200">
+    <span>Explore Architecture</span>
+  </button>
+
+  <!-- Secondary Glass Button -->
+  <button type="button" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-slate-100 bg-white/5 hover:bg-white/10 border border-white/15 hover:border-cyan-400/50 backdrop-blur-md transition-all duration-200">
+    <span>Copy BibTeX</span>
+  </button>
+
+  <!-- Interactive Tab Strip -->
+  <div class="flex flex-wrap gap-2" role="tablist">
+    <button type="button" data-tab="ast" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 transition-all">
+      1. AST Dual-Encoder
+    </button>
+    <button type="button" data-tab="rope" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-white/5 text-slate-300 border border-white/10 hover:border-white/25 transition-all">
+      2. RoPE KV Stitching
+    </button>
+  </div>
+
+  <!-- Animated KPI Card -->
+  <article class="card-interactive bg-slate-900/60 backdrop-blur-xl border border-white/10 rounded-2xl p-6">
+    <p class="text-xs uppercase tracking-wider text-cyan-400 font-semibold">GGUF Load Time</p>
+    <p class="mt-2 text-3xl font-bold font-mono text-white" data-counter="1.64" data-suffix="s">1.64s</p>
+    <p class="mt-1 text-sm text-slate-400">150x faster than PyTorch cold load</p>
+  </article>
+</section>

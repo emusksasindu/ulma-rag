@@ -1,0 +1,49 @@
+{
+  "backend": "llama_cpp_vulkan_native",
+  "model": "gemma-4-E2B-it-Q4_K_M.gguf",
+  "is_swa_model": true,
+  "n_ctx_per_seq": 16384,
+  "n_gpu_layers": 99,
+  "hardware": "NVIDIA GeForce RTX 3050 8GB (Vulkan0, FLASH_ATTN_EXT)",
+  "ast_corpus": {
+    "total_ast_nodes": 83,
+    "total_cross_lang_edges": 83,
+    "indexed_nodes": 12,
+    "ast_parse_ms": 26.42,
+    "index_total_sec": 1.349
+  },
+  "pipeline_timings": {
+    "model_load_sec": 1.848,
+    "query_retrieve_ms": 282.88,
+    "kv_stitch_ms": 103.38,
+    "latent_reasoning_ms": 367.97,
+    "latent_steps": 3,
+    "stitched_nodes": 3,
+    "stitched_tokens": 344,
+    "active_seq_len_after_latent": 677,
+    "generation_sec": 98.012,
+    "generated_tokens": 6324,
+    "tokens_per_sec": 64.52,
+    "e2e_query_to_proposal_sec": 98.766
+  },
+  "selected_ast_nodes": [
+    "article#stage-detail-card",
+    "article.kpi-card",
+    "article.kpi-card"
+  ],
+  "output_html_path": "E:\\ULMA RAG outputs\\interactive_proposal_gguf.html",
+  "validation": {
+    "checks": {
+      "has_doctype": true,
+      "has_html_close": false,
+      "has_tailwind_cdn": true,
+      "has_css_animations": true,
+      "has_javascript": true,
+      "has_interactive_controls": true
+    },
+    "checks_passed": 5,
+    "checks_total": 6,
+    "char_count": 22376,
+    "line_count": 406
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "backend": "llama_cpp_vulkan_native",
+  "model": "gemma-4-E2B-it-Q4_K_M.gguf",
+  "is_swa_model": true,
+  "n_ctx_per_seq": 16384,
+  "max_new_tokens": "unconstrained (full remaining n_ctx, natural stop on </html> or EOG)",
+  "n_gpu_layers": 99,
+  "hardware": "NVIDIA GeForce RTX 3050 8GB (Vulkan0, FLASH_ATTN_EXT)",
+  "knowledge_base": {
+    "knowledge_dir": "e:\\Model Training\\knowledge\\web_design_rag",
+    "indexed_files": [
+      "04_images_and_media.md",
+      "03_buttons_and_ui.html",
+      "02_animations.css",
+      "05_interactive_patterns.js",
+      "01_design_system.md"
+    ],
+    "index_total_sec": 1.962
+  },
+  "pipeline_timings": {
+    "model_load_sec": 1.804,
+    "query_retrieve_ms": 144.65,
+    "kv_stitch_ms": 1183.45,
+    "latent_reasoning_ms": 397.06,
+    "latent_steps": 3,
+    "stitched_knowledge_docs": 5,
+    "stitched_tokens": 2943,
+    "active_seq_len_after_latent": 3237,
+    "generation_sec": 91.452,
+    "generated_tokens": 5681,
+    "tokens_per_sec": 62.12,
+    "e2e_query_to_website_sec": 93.178
+  },
+  "output_html_path": "E:\\ULMA RAG outputs\\ulma_rag_proposal_complete.html",
+  "validation": {
+    "checks": {
+      "has_doctype": true,
+      "has_html_close": true,
+      "has_tailwind_cdn": true,
+      "has_css_animations": true,
+      "has_images": true,
+      "has_javascript": true,
+      "has_interactive_controls": true
+    },
+    "checks_passed": 7,
+    "checks_total": 7,
+    "char_count": 19484,
+    "line_count": 376
+  }
+}
