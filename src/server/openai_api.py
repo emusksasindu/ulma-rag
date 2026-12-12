@@ -36,6 +36,10 @@ DEFAULT_GGUF_PATH = Path(
 DEFAULT_KNOWLEDGE_ROOT = Path(r"e:\Model Training\knowledge")
 
 _THOUGHT_CHANNEL_RE = re.compile(r"<\|channel>thought[\s\S]*?<channel\|>", re.IGNORECASE)
+_STRAY_CONTROL_TAGS_RE = re.compile(
+    r"(?:<\|channel>thought|<channel\|>|<\|turn>(?:model|user|system)?|<turn\|>)",
+    re.IGNORECASE,
+)
 _GEMMA4_NATIVE_TOOL_RE = re.compile(
     r"<\|tool_call>call:([a-zA-Z0-9_\-]+)\s*(\{[\s\S]*?\})\s*<tool_call\|>",
     re.IGNORECASE,
@@ -45,7 +49,7 @@ _TOOL_CALL_XML_RE = re.compile(
     re.IGNORECASE,
 )
 _PARAM_XML_RE = re.compile(
-    r"<param\s+name=[\"']([^\"']+)[\"']\s*>([\s\S]*?)</param>",
+    r"<param\s+name=[\"']([^\"']+)[\"']\s*>([\s\S]*?)(?:</param>|(?=<param\s)|$)",
     re.IGNORECASE,
 )
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(\{[\s\S]*?\})\s*</tool_call>", re.IGNORECASE)
@@ -163,8 +167,9 @@ def parse_tool_calls(
     if not raw_text:
         return "", []
 
-    # Strip Gemma-4 internal thought channel blocks before parsing visible text & tool calls
-    cleaned = _THOUGHT_CHANNEL_RE.sub("", raw_text).strip()
+    # Strip Gemma-4 internal thought channel blocks and any stray control tags
+    cleaned = _THOUGHT_CHANNEL_RE.sub("", raw_text)
+    cleaned = _STRAY_CONTROL_TAGS_RE.sub("", cleaned).strip()
     tool_calls: list[dict[str, Any]] = []
 
     # 1. Preferred zero-escaping XML protocol: <tool_call name="..."><param name="...">...</param></tool_call>
@@ -331,7 +336,7 @@ def format_opencode_prompt(
             tool_name = msg.name or "tool"
             turn_lines.append(f"<|turn>user\n[TOOL RESULT: {tool_name}]\n{text}<turn|>")
 
-    turn_lines.append("<|turn>model\n<|channel>thought\n<channel|>")
+    turn_lines.append("<|turn>model\n")
     return "\n".join(turn_lines), (latest_user_query or "general coding and web assistance")
 
 
