@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ULMA-RAG Engine | Research Proposal</title>
+    <!-- Load Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 01_design_system.md: Deep Obsidian Dark Glass Palette & Typography */
+        :root {
+            --color-primary: #22D3EE; /* Cyan-400 */
+            --color-secondary: #6366F1; /* Indigo-500 */
+            --color-emerald: #10B981; /* Emerald-400 */
+            --bg-base: #070B14; /* Obsidian Base */
+            --card-surface: #0F172A; /* Slate-900 */
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-base);
+            color: #E2E8EB; /* Slate-200 */
+        }
+
+        h1, h2, h3 {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        /* Custom Scroll Reveal Utility (02_animations.css) */
+        .reveal {
+            opacity: 0;
+            transform: translateY(24px);
+            transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                        transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .reveal.is-visible {
+            opacity: 1;
+                transform: translateY(0);
+        }
+
+        /* Animation Definitions (02_animations.css) */
+        @keyframes floatOrb {
+          0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+          50% { transform: translate3d(24px, -28px, 0) scale(1.08); }
+        }
+
+        @keyframes gradientShift {
+          0% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
+        }
+
+        @keyframes pulseRing {
+          0% { transform: scale(0.95); opacity: 0.7; }
+          70% { transform: scale(1.15); opacity: 0; }
+          100% { transform: scale(1.15); opacity: 0; }
+        }
+
+        /* Apply Animations */
+        .orb-animate {
+          animation: floatOrb 9s ease-in-out infinite;
+          will-change: transform;
+        }
+
+        .gradient-text-animated {
+          background: linear-gradient(90deg, var(--color-primary), var(--color-secondary), var(--color-emerald), var(--color-primary));
+          background-size: 250% 250%;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          animation: gradientShift 6s ease infinite;
+        }
+
+        /* Card Hover Effect (02_animations.css) */
+        .card-interactive {
+          transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card-interactive:hover {
+          transform: translateY(-6px);
+          border-color: rgba(34, 211, 238, 0.45);
+          box-shadow: 0 20px 40px -15px rgba(34, 211, 238, 0.18);
+        }
+
+        /* Custom Scrollbar for aesthetic */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-base);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #374151;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Sticky Navigation Bar -->
+    <header class="sticky top-0 z-50 border-b border-white/10 backdrop-blur-xl bg-slate-950/75">
+        <div class="max-w-7xl mx-auto px-6 py-3 flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-cyan-400 tracking-wider">ULMA-RAG</h1>
+            <nav class="hidden md:flex space-x-6 text-sm font-medium text-slate-300">
+                <a href="#architecture" class="hover:text-cyan-400 transition">Architecture</a>
+                <a href="#simulator" class="hover:text-cyan-400 transition">Simulator</a>
+                <a href="#roadmap" class="hover:text-cyan-400 transition">Roadmap</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-6 py-12 md:py-20">
+
+        <!-- Hero Section -->
+        <section id="hero" class="reveal mb-16">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-center">
+                <!-- Text Content -->
+                <div class="lg:col-span-2 space-y-6">
+                    <h2 class="text-5xl md:text-7xl font-bold mb-4 leading-tight">
+                        The Future of <span class="gradient-text-animated">LLM</span> RAG
+                    </h2>
+                    <p class="text-xl text-slate-400 leading-relaxed">
+                        Universal Latent-Space Multi-Agent AST-RAG Engine, authored by Kalugamage Don Sasindu Sandakalum. Bridging the gap between complex LLM architectures and efficient, multi-agent retrieval systems.
+                    </p>
+                    <div class="pt-4">
+                        <button type="button" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-lg shadow-cyan-500/25 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200">
+                            Explore Architecture
+                        </button>
+                    </div>
+                </div>
+                <!-- Visual Placeholder -->
+                <div class="lg:col-span-1">
+                    <!-- Verified Image Source: Hero / AI Neural Computing -->
+                    <div class="aspect-video overflow-hidden rounded-xl relative group">
+                        <img src="https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1400&q=80" 
+                             alt="AI Neural Computing Visualization" 
+                             loading="lazy"
+                             onerror="this.onerror=null; this.src='data:image/svg+xml;charset=utf-8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'100%\' height=\'100%\' viewBox=\'0 0 1400 800\' xmlns:xlink=\'http://www.w3.org/1999/xlink\'><rect width=\'100%\' height=\'100%\' fill=\'%231f2937\'/><text x=\'50%\' y=\'50%\' font-size=\'48px\'>AI Core</text></svg>';">
+                        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- KPI Metrics Section -->
+        <section id="kpis" class="reveal mb-16">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                <!-- KPI 1: GGUF Load Time -->
+                <article class="card-interactive bg-slate-900/60 backdrop-blur-xl border border-white/10 rounded-2xl p-6">
+                    <p class="text-xs uppercase tracking-wider text-cyan-400 font-semibold">GGUF Load Time</p>
+                    <p class="mt-2 text-3xl font-bold font-mono text-white" data-counter="1.64" data-suffix="s">1.64s</p>
+                    <p class="mt-1 text-sm text-slate-400">150x faster than PyTorch cold load</p>
+                </article>
+                <!-- KPI 2: Throughput -->
+                <article class="card-interactive bg-slate-900/60 backdrop-blur-xl border border-white/10 rounded-2xl p-6">
+                    <p class="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Vulkan Throughput</p>
+                    <p class="mt-2 text-3xl font-bold font-mono text-white" data-counter="66.98" data-suffix="tok/s">66.98 tok/s</p>
+                    <p class="mt-1 text-sm text-slate-400">Optimized GPU utilization</p>
+                </article>
+                <!-- KPI 3: Speedup -->
+                <article class="card-interactive bg-slate-900/60 backdrop-blur-xl border border-white/10 rounded-2xl p-6">
+                    <p class="text-xs uppercase tracking-wider text-cyan-400 font-semibold">TTFT Speedup</p>
+                    <p class="mt-2 text-3xl font-bold font-mono text-white" data-counter="10.35" data-suffix="x">10.35x</p>
+                    <p class="mt-1 text-sm text-slate-400">Faster Time-to-First-Token</p>
+                </article>
+                <!-- KPI 4: Memory -->
+                <article class="card-interactive bg-slate-900/60 backdrop-blur-xl border border-white/10 rounded-2xl p-6">
+                    <p class="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Peak VRAM Usage</p>
+                    <p class="mt-2 text-3xl font-bold font-mono text-white" data-counter="3.08" data-suffix="GB">3.08 GB</p>
+                    <p class="mt-1 text-sm text-slate-400">Efficient memory management</p>
+                </article>
+            </div>
+        </section>
+
+        <!-- Architecture Explorer (Tabs) -->
+        <section id="architecture" class="reveal mb-16">
+            <h2 class="text-4xl font-bold mb-8 border-b border-cyan-400/30 pb-2">
+                Multi-Agent Architecture Explorer
+            </h2>
+            
+            <!-- Interactive Tab Strip -->
+            <div class="flex flex-wrap gap-2 mb-8" role="tablist">
+                <button type="button" data-tab="ast" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 transition-all">
+                    1. AST Dual-Encoder
+                </button>
+                <button type="button" data-tab="rope" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-white/5 text-slate-300 border border-white/10 hover:border-white/25 transition-all">
+                    2. RoPE KV Stitching
+                </button>
+            </div>
+
+            <!-- Tab Panels -->
+            <div id="tab-panels" class="space-y-8">
+                <!-- Panel 1: AST Dual-Encoder -->
+                <div id="ast" data-tab-panel class="tab-tab-panel">
+                    <div class="p-6 bg-slate-900/70 border border-cyan-500/30 rounded-xl">
+                        <h3 class="text-2xl font-bold text-cyan-400 mb-3">AST Dual-Encoder Overview</h3>
+                        <p class="text-slate-300">This phase focuses on the dual-encoder mechanism, where separate encoders process latent spaces to enhance context retention across multi-agent interactions.</p>
+                        <div class="mt-4 p-4 bg-slate-950 border border-slate-700 rounded-lg">
+                            <p class="text-sm text-slate-400">Key Components:</p>
+                            <ul class="list-disc list-inside mt-2 text-sm text-slate-300 ml-4">
+                                <li>Dual Latent Space Mapping</li>
+                                <li>Cross-Agent Attention Layer</li>
+                                <li>Contextual Fusion Module</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <!-- Panel 2: RoPE KV Stitching -->
+                <div id="rope" data-tab-panel class="tab-tab-panel hidden">
+                    <div class="p-6 bg-slate-900/70 border border-indigo-500/30 rounded-xl">
+                        <h3 class="text-2xl font-bold text-indigo-400 mb-3">RoPE KV Stitching Mechanism</h3>
+                        <p class="text-slate-300">We detail how RoPE is used to stitch Key-Value pairs across agents, ensuring positional consistency during the stitching process.</p>
+                        <div class="mt-4 p-4 bg-slate-950 border border-slate-700 rounded-lg">
+                            <p class="text-sm text-slate-400">Mechanism Details:</p>
+                            <ul class="list-disc list-inside mt-2 text-sm text-slate-300 ml-4">
+                                <li>Positional Encoding Integration</li>
+                                <li>KV Pair Alignment Algorithm</li>
+                                <li>Stitching Fidelity Metrics</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Roadmap Timeline -->
+        <section id="roadmap" class="reveal mb-16">
+            <h2 class="text-4xl font-bold mb-8 border-b border-emerald-400/30 pb-2">
+                4-Phase Development Roadmap
+            </h2>
+
+            <!-- Timeline Structure -->
+            <div class="relative border-l-4 border-emerald-500/50 pl-6">
+                <!-- Phase 1 -->
+                <div class="mb-10 relative">
+                    <div class="absolute -left-6 top-0 w-6 h-6 bg-emerald-500 rounded-full border-4 border-slate-900"></div>
+                    <h3 class="text-2xl font-semibold text-emerald-400 mb-2">Phase 1: Foundation Setup</h3>
+                    <p class="text-slate-400">Establish core AST framework and baseline dual-encoder implementation.</p>
+                </div>
+                <!-- Phase 2 -->
+                <div class="mb-10 relative">
+                    <div class="absolute -left-6 top-0 w-6 h-6 bg-emerald-500 rounded-full border-4 border-slate-900"></div>
+                    <h3 class="text-2xl font-semibold text-emerald-400 mb-2">Phase 2: Stitching Implementation</h3>
+                    <p class="text-slate-400">Implement the RoPE KV Stitching mechanism for cross-agent context alignment.</p>
+                </div>
+                <!-- Phase 3 -->
+                <div class="mb-10 relative">
+                    <div class="absolute -left-6 top-0 w-6 h-6 bg-emerald-500 rounded-full border-4 border-slate-900"></div>
+                    <h3 class="text-2xl font-semibold text-emerald-400 mb-2">Phase 3: Optimization & Benchmarking</h3>
+                    <p class="text-slate-400">Focus on latency reduction and rigorous performance benchmarking against state-of-the-art models.</p>
+                </div>
+                <!-- Phase 4 -->
+                <div class="mb-10 relative">
+                    <div class="absolute -left-6 top-0 w-6 h-6 bg-emerald-500 rounded-full border-4 border-slate-900"></div>
+                    <h3 class="text-2xl font-semibold text-emerald-400 mb-2">Phase 4: Full Deployment</h3>
+                    <p class="text-slate-400">Finalize system integration and prepare for public release and community contribution.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer CTA -->
+    <footer class="mt-20 pt-8 border-t border-white/10">
+        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-start gap-6">
+            <p class="text-slate-400 text-sm md:text-base">Authored by Kalugamage Don Sasindu Sandakalum</p>
+            <a href="https://github.com/emusksasindu/ulma-rag" target="_blank" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-lg shadow-cyan-500/25 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200">
+                View GitHub Repository
+            </a>
+        </div>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 z-[100] opacity-0 pointer-events-none transition-opacity duration-300">
+        <div class="bg-slate-800 border border-cyan-500 p-4 rounded-xl shadow-xl max-w-sm">
+            <div class="flex justify-between items-center">
+                <span class="text-white font-medium">Copied to Clipboard!</span>
+                <button class="text-slate-400 hover:text-white">&times;</button>
+            </div>
+            <p class="text-sm text-slate-300 mt-1">BibTeX copied successfully.</p>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // 05_interactive_patterns.js: Scroll-Reveal Initialization
+        function initScrollReveal() {
+          const observer = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                  entry.target.classList.add("is-visible");
+                  observer.unobserve(entry.target);
+                }
+              });
+            },
+            { threshold: 0.12 }
+          );
+          document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
+        }
+
+        // 05_interactive_patterns.js: Animated Counters Initialization
+        function initAnimatedCounters() {
+          document.querySelectorAll("[data-counter]").forEach((el) => {
+            const target = parseFloat(el.getAttribute("data-counter") || "0");
+            const suffix = el.getAttribute("data-suffix") || "";
+            const decimals = String(target).includes(".") ? String(target).split(".")[1].length : 0;
+            const start = performance.now();
+            const duration = 1100;
+
+            function tick(now) {
+              const progress = Math.min((now - start) / duration, 1);
+              const eased = 1 - Math.pow(1 - progress, 3);
+              el.textContent = (target * eased).toFixed(decimals) + suffix;
+              if (progress < 1) requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+          });
+        }
+
+        // 05_interactive_patterns.js: Tab Explorer Initialization
+        function initTabExplorer() {
+          const buttons = document.querySelectorAll("[data-tab]");
+          const panels = document.querySelectorAll("[data-tab-panel]");
+          buttons.forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const key = btn.getAttribute("data-tab");
+              buttons.forEach((b) => {
+                const active = b.getAttribute("data-tab") === key;
+                b.classList.toggle("bg-cyan-500/20", active);
+                b.classList.toggle("text-cyan-300", active);
+                b.classList.toggle("border-cyan-400/40", active);
+                b.classList.toggle("bg-white/5", !active);
+                b.classList.toggle("text-slate-300", !active);
+              });
+              panels.forEach((p) => {
+                p.classList.toggle("hidden", p.getAttribute("data-tab-panel") !== key);
+              });
+            });
+          });
+        }
+
+        // 05_interactive_patterns.js: Copy BibTeX Initialization
+        function initCopyBibtex(buttonId, bibtexText, toastId) {
+          const btn = document.getElementById(buttonId);
+          const toast = document.getElementById(toastId);
+          if (!btn) return;
+          btn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(bibtexText);
+              if (toast) {
+                toast.classList.remove("opacity-0", "pointer-events-none");
+                setTimeout(() => toast.classList.add("opacity-0", "pointer-events-none"), 2400);
+              }
+            } catch (_err) {
+              // Fallback ignored gracefully
+            }
+          });
+        }
+
+        // Initialize all interactive features on load
+        document.addEventListener("DOMContentLoaded", () => {
+            initScrollReveal();
+            initAnimatedCounters();
+            initTabExplorer();
+            
+            // Initialize Copy Functionality
+            initCopyBibtex('Copy BibTeX', '{\"title\": \"ULMA-RAG Engine\", \"author\": \"Kalugamage Don Sasindu Sandakalum\", \"abstract\": \"Universal Latent-Space Multi-Agent AST-RAG Engine...\"}', 'toast');
+        });
+    </script>
+</body>
+</html>

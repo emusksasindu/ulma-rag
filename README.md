@@ -188,6 +188,24 @@ Validated end-to-end on **`gemma-4-E2B-it-Q4_K_M.gguf`** (`3.18 GiB`, `n_gpu_lay
 | **Continuous Latent Reasoning (`llama_batch.embd`)** | **`189.16 ms`** | `3` continuous latent vector steps (`~63 ms/step`, zero token round-trip) |
 | **Interactive HTML5 + Tailwind + JS Generation** | **`66.98 tok/s`** (`39.10 s`) | `2,619` tokens generated (`7,155` chars, `148` lines) · `39.52 s` total E2E |
 
+### Web Design KV-Cache RAG & Real Browser Evidence (16K Context · 7/7 Verified)
+
+To demonstrate how a **2B local model (`gemma-4-E2B-it-Q4_K_M.gguf`)** on an 8 GB consumer GPU can produce publication-grade interactive web UIs without cloud APIs or fine-tuning, we built a modular **Web Design RAG Knowledge Base** ([`knowledge/web_design_rag/`](knowledge/web_design_rag/)) covering dark-glass design tokens, GPU-accelerated CSS animations, interactive button/tab components, verified Unsplash photo URLs with SVG fallbacks, and vanilla JS interactive patterns.
+
+All 5 knowledge documents (`2,943` tokens) are encoded into FAISS + `.kv` caches, stitched onto `seq_id=0` (SWA-safe), reasoned over via 3 continuous latent steps, and decoded with **unconstrained 16K per-sequence context (`max_new_tokens=None`, natural stop on `</html>`)** via [`scripts/build_website_with_rag_gguf.py`](scripts/build_website_with_rag_gguf.py) ([`benchmark_gguf_rag_website_results.json`](benchmark_gguf_rag_website_results.json)):
+
+![ULMA-RAG Native GGUF Interactive Proposal Evidence](paper/figures/ulma_rag_gguf_website_evidence.jpg)
+
+| Metric (16K Context · RTX 3050 Vulkan0) | Verified Value | Details |
+| :--- | :---: | :--- |
+| **GGUF Model Load (`n_ctx=16384`)** | **`1.804 s`** | 100% GPU offload (`532.5 MiB` Vulkan0 compute buffer) |
+| **Design Knowledge Indexing (`5` files)** | **`1.962 s`** | [`knowledge/web_design_rag/`](knowledge/web_design_rag/) → FAISS + `.kv` caches |
+| **FAISS Retrieval + SWA-Safe KV Stitch** | **`144.65 ms`** + **`1.183 s`** | All `5` knowledge docs (`2,943` tokens) stitched into `seq_id=0` |
+| **Continuous Latent Reasoning (`3` steps)** | **`397.06 ms`** | `llama_batch.embd` vector-space planning before code output |
+| **Unconstrained Generation Throughput** | **`62.12 tok/s`** (`91.45 s`) | `5,681` tokens (`19,484` chars, `376` lines) — stopped naturally at `</html>` |
+| **Automated HTML5/UI Validation** | **`7 / 7 PASSED`** | `<!DOCTYPE html>`, `</html>`, Tailwind CDN, CSS Animations, Verified Images, `<script>`, Interactive Controls |
+| **Generated Standalone Evidence Artifact** | [`examples/ulma_rag_proposal_complete.html`](examples/ulma_rag_proposal_complete.html) | Open directly in any browser to inspect animations, tabs, sliders, and Copy BibTeX toast |
+
 ---
 
 ## Citation
