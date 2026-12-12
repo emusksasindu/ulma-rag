@@ -624,32 +624,46 @@ class LlamaCLibrary:
         count, _ = self.load_seq_state_with_tokens(ctx_ptr, path, dest_seq_id, max_tokens)
         return count
 
-    def decode_tokens(self, ctx_ptr: Any, tokens: list[int], pos_start: int, seq_id: int) -> None:
-        """Decode discrete token IDs starting at ``pos_start`` on ``seq_id``."""
+    def decode_tokens(
+        self,
+        ctx_ptr: Any,
+        tokens: list[int],
+        pos_start: int,
+        seq_id: int,
+        max_batch_size: int = 512,
+    ) -> None:
+        """Decode discrete token IDs starting at ``pos_start`` on ``seq_id``, chunking by ``max_batch_size``."""
         if not tokens:
             raise ValueError("tokens must be non-empty for decode_tokens")
 
         decode_fn = self._get_required_fn("llama_decode")
-        n = len(tokens)
-        token_arr = (ctypes.c_int32 * n)(*tokens)
-        pos_arr = (ctypes.c_int32 * n)(*(pos_start + i for i in range(n)))
-        n_seq_arr = (ctypes.c_int32 * n)(*([1] * n))
+        chunk_limit = max(1, int(max_batch_size))
+        total = len(tokens)
         seq_id_val = (ctypes.c_int32 * 1)(int(seq_id))
-        seq_ptrs = (ctypes.POINTER(ctypes.c_int32) * n)(*([seq_id_val] * n))
-        logits_arr = (ctypes.c_int8 * n)(*([0] * (n - 1) + [1]))
 
-        batch = LlamaBatch(
-            n_tokens=n,
-            token=token_arr,
-            embd=None,
-            pos=pos_arr,
-            n_seq_id=n_seq_arr,
-            seq_id=seq_ptrs,
-            logits=logits_arr,
-        )
-        rc = int(decode_fn(ctx_ptr, batch))
-        if rc != 0:
-            raise RuntimeError(f"llama_decode (tokens) failed with error code {rc}")
+        for start in range(0, total, chunk_limit):
+            chunk = tokens[start : start + chunk_limit]
+            n = len(chunk)
+            is_final_chunk = (start + n) >= total
+            token_arr = (ctypes.c_int32 * n)(*chunk)
+            pos_arr = (ctypes.c_int32 * n)(*(pos_start + start + i for i in range(n)))
+            n_seq_arr = (ctypes.c_int32 * n)(*([1] * n))
+            seq_ptrs = (ctypes.POINTER(ctypes.c_int32) * n)(*([seq_id_val] * n))
+            logits_flags = ([0] * (n - 1) + [1]) if is_final_chunk else ([0] * n)
+            logits_arr = (ctypes.c_int8 * n)(*logits_flags)
+
+            batch = LlamaBatch(
+                n_tokens=n,
+                token=token_arr,
+                embd=None,
+                pos=pos_arr,
+                n_seq_id=n_seq_arr,
+                seq_id=seq_ptrs,
+                logits=logits_arr,
+            )
+            rc = int(decode_fn(ctx_ptr, batch))
+            if rc != 0:
+                raise RuntimeError(f"llama_decode (tokens) failed with error code {rc}")
 
     def decode_embedding(self, ctx_ptr: Any, embd: np.ndarray, pos: int, seq_id: int) -> None:
         """Inject a single continuous latent vector via ``llama_batch.embd`` at ``pos``."""
