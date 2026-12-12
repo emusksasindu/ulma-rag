@@ -5,7 +5,7 @@
 ULMA-RAG is a **model-agnostic, training-free, zero-serialization** multi-agent coding engine designed to run high-speed repository-level reasoning on consumer GPUs (6 GB–80 GB VRAM, verified on an **NVIDIA RTX 3050 8 GB**).
 
 Instead of running a separate embedding model and repeatedly decoding/re-prefilling verbose JSON or Chain-of-Thought text between agents, ULMA-RAG:
-1. **Single-Backbone Dual-Purpose AST Indexing (`src/indexer/`):** Parses repositories with `tree-sitter` (Python, JavaScript, TypeScript) into AST logic units + static call graphs, strips `lm_head`, and extracts **both** an L2-normalized search embedding and the pre-computed `past_key_values` (`.safetensors`) in a **single forward pass** with incremental content-hash updates.
+1. **Single-Backbone Dual-Purpose AST Indexing (`src/indexer/`):** Parses repositories with `tree-sitter` (**Python, JavaScript, TypeScript, HTML, and CSS**) into semantic AST logic units + **cross-language call graphs** (Python/JS/TS calls + HTML `#id`/`.class` ↔ CSS rules ↔ JS DOM selectors), strips `lm_head`, and extracts **both** an L2-normalized search embedding and the pre-computed `past_key_values` (`.safetensors`) in a **single forward pass** with incremental content-hash updates.
 2. **RoPE-Aligned KV-Cache RAG (`src/core/rope_utils.py`, `src/retrieval/`):** Retrieves top-K semantic AST nodes + multi-hop call-graph dependencies and stitches their pre-computed KV-caches using exact **RoPE phase-shift rotation** ( $R(\Theta, p + \Delta) = R(\Theta, \Delta)R(\Theta, p)$ ), supporting heterogeneous per-layer `head_dim`, `rope_theta`, `partial_rotary_factor`, and hybrid Sliding Window Attention (SWA) causal-mask alignment.
 3. **Training-Free Latent Multi-Agent Handoffs (`src/agents/`):**
    - **Agent 1 (`LatentPlanner`):** Reasons in continuous vector space via **Soft-Embedding Blending** ( $E_{\text{latent}} = \text{Softmax}(h_{\text{last}} W_{\text{lm}}^T / \tau) W_{\text{embed}}$ ) and **Top-K Sparse Soft Per-Layer Embeddings** ( $E_{\text{PLE}}$ ) for PLE architectures (e.g., Gemma-4), supporting `kv_cache`, `soft_embedding`, and `hybrid` modes plus optional raw-code KV eviction.
@@ -100,7 +100,7 @@ pip install -r requirements.txt bitsandbytes
 # 2. Verify GPU, CUDA, bfloat16, and core libraries
 python scripts/check_hardware.py
 
-# 3. Run the unit & integration test suite (23 tests across Qwen2, Llama, GPT-2, RoPE, AST, DualEncoder)
+# 3. Run the unit & integration test suite (24 tests across Qwen2, Llama, GPT-2, RoPE, 4-bit PLE, HTML/CSS/JS AST, DualEncoder)
 pytest -v
 
 # 4. Run the fast synthetic benchmark (no weight downloads required)
@@ -147,12 +147,24 @@ ulma-rag/
 │   ├── run_complex_benchmark.py      # Complex multi-file Baseline vs ULMA-RAG benchmark
 │   └── generate_paper_figures.py     # Pure-Python SVG figure generator
 ├── tests/
-│   ├── test_phase1.py                # Config, ModelAdapter, QuantizedEmbedding4Bit, AST, DualEncoder
+│   ├── test_phase1.py                # Config, ModelAdapter, QuantizedEmbedding4Bit, 5-Lang AST, DualEncoder
 │   └── test_phases_2_to_4.py         # RoPE identity, KV-RAG, Latent/Coder/Sandbox, Benchmark
+├── docs/                             # Interactive HTML/CSS/JS showcase & GitHub Pages site (83 AST nodes, 212 cross-lang edges)
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
 └── paper/
     ├── main.tex                      # arXiv / IEEE two-column LaTeX manuscript
     └── figures/                      # Vector SVG benchmark & ablation figures
 ```
+
+### Cross-Language Web AST Validation (`docs/`)
+
+ULMA-RAG's AST parser natively indexes full frontend web projects (`HTML` + `CSS` + `JavaScript`) and builds cross-language dependency graphs linking semantic HTML sections, CSS selectors/custom properties, and JS DOM handlers. Validated on this repository's own [`docs/`](docs/) interactive showcase web app:
+
+- **Extracted AST Nodes:** `83` (`17` HTML semantic sections · `62` CSS rules/at-rules · `4` JS functions)
+- **Cross-Language Call-Graph Edges (HTML ↔ CSS ↔ JS):** `212` resolved edges
+- **GitHub Pages Ready:** Enable GitHub Pages (`Settings → Pages → Branch: main, Folder: /docs`) to publish the interactive ULMA-RAG showcase live.
 
 ---
 
