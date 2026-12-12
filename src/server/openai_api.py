@@ -31,7 +31,7 @@ from src.core.config import ModelConfig
 from src.core.llama_cpp_adapter import LlamaCppLatentAdapter
 
 DEFAULT_GGUF_PATH = Path(
-    r"C:\Users\SasinduSandakalum\.lmstudio\models\lmstudio-community\gemma-4-E2B-it-GGUF\gemma-4-E2B-it-Q4_K_M.gguf"
+    r"C:\Users\SasinduSandakalum\.lmstudio\models\lmstudio-community\gemma-4-E4B-it-GGUF\gemma-4-E4B-it-Q4_K_M.gguf"
 )
 DEFAULT_KNOWLEDGE_ROOT = Path(r"e:\Model Training\knowledge")
 
