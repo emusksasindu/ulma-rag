@@ -327,7 +327,21 @@ def format_opencode_prompt(
                 tc_blocks = []
                 for tc in msg.tool_calls:
                     fn = tc.get("function", {})
-                    tc_blocks.append(f"<tool_call>{json.dumps(fn, ensure_ascii=False)}</tool_call>")
+                    tname = fn.get("name", "tool")
+                    raw_args = fn.get("arguments", "{}")
+                    parsed_args = (
+                        _try_parse_json_lenient(raw_args) if isinstance(raw_args, str) else raw_args
+                    )
+                    if isinstance(parsed_args, dict):
+                        param_lines = [
+                            f'<param name="{k}">\n{str(v)[:400]}\n</param>'
+                            for k, v in parsed_args.items()
+                        ]
+                        tc_blocks.append(
+                            f'<tool_call name="{tname}">\n' + "\n".join(param_lines) + "\n</tool_call>"
+                        )
+                    else:
+                        tc_blocks.append(f'<tool_call name="{tname}">\n{raw_args}\n</tool_call>')
                 combined = (text + "\n" if text else "") + "\n".join(tc_blocks)
                 turn_lines.append(f"<|turn>model\n{combined}<turn|>")
             else:
