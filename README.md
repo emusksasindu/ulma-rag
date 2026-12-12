@@ -113,11 +113,11 @@ ulma-rag/
 If you use ULMA-RAG in your research, please cite:
 
 ```bibtex
-@article{ulmarag2026,
-  title   = {ULMA-RAG: Training-Free Latent Multi-Agent Reasoning over RoPE-Aligned AST KV-Caches for Resource-Constrained Code Generation},
-  author  = {ULMA-RAG Contributors},
-  year    = {2026},
-  note    = {Open-source implementation: https://github.com/emusksasindu/ulma-rag}
+@misc{sandakalum2026ulmarag,
+  title        = {ULMA-RAG: Training-Free Latent Multi-Agent Reasoning over RoPE-Aligned AST KV-Caches for Resource-Constrained Code Generation},
+  author       = {Kalugamage Don Sasindu Sandakalum},
+  year         = {2026},
+  howpublished = {\url{https://github.com/emusksasindu/ulma-rag}}
 }
 ```
 
