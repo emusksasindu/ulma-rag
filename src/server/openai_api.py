@@ -268,8 +268,11 @@ def format_opencode_prompt(
                 )
         if compact_tools:
             system_parts.append(
-                "You have access to the following OpenCode tools. To call ANY tool, ALWAYS use this exact XML format "
-                "(write raw multiline code directly inside <param> tags — NEVER escape quotes or write JSON):\n"
+                "You have access to the following OpenCode tools. Follow these strict rules:\n"
+                "1. Work analytically in SMALL incremental chunks (< 120 lines per file: e.g. styles.css -> app.js -> index.html -> bash verify). "
+                "NEVER dump an entire website into one giant write call.\n"
+                "2. Show a short [x]/[ ] To-Do checklist (or call todowrite) and execute ONE clean tool call per turn, validating after each chunk.\n"
+                "3. To call ANY tool, ALWAYS use this exact XML format (write raw multiline code directly inside <param> tags — NEVER escape quotes or JSON):\n"
                 "<tool_call name=\"TOOL_NAME\">\n"
                 "<param name=\"PARAM_NAME\">value here</param>\n"
                 "</tool_call>\n"
@@ -406,13 +409,30 @@ class HyperRAGEngine:
 
         retrieved_docs: list[str] = []
         if self._faiss_index is not None and self._kv_paths and self.top_k_knowledge > 0:
+            pinned_indices: list[int] = []
+            if req.tools:
+                # Always pin OpenCode tool-calling & incremental-chunk workflow .kv caches first
+                for idx, name in enumerate(self._doc_names):
+                    if name.endswith("01_opencode_tool_calling.md") or name.endswith(
+                        "04_incremental_chunk_workflow.md"
+                    ):
+                        pinned_indices.append(idx)
+
             q_enc = self.adapter.encode_text(user_query, kv_save_path=None)
             q_emb = np.asarray(q_enc.embedding, dtype=np.float32)
             q_norm = float(np.linalg.norm(q_emb))
             q_vec = ((q_emb / q_norm) if q_norm > 1e-8 else q_emb).reshape(1, -1)
-            k = min(self.top_k_knowledge, len(self._kv_paths))
+            k = min(self.top_k_knowledge + len(pinned_indices), len(self._kv_paths))
             _scores, indices = self._faiss_index.search(q_vec, k)
-            chosen_idx = [int(i) for i in indices[0] if 0 <= i < len(self._kv_paths)]
+
+            chosen_idx: list[int] = list(pinned_indices)
+            for i in indices[0]:
+                ii = int(i)
+                if 0 <= ii < len(self._kv_paths) and ii not in chosen_idx:
+                    chosen_idx.append(ii)
+                if len(chosen_idx) >= len(pinned_indices) + self.top_k_knowledge:
+                    break
+
             chosen_paths = [self._kv_paths[i] for i in chosen_idx]
             retrieved_docs = [self._doc_names[i] for i in chosen_idx]
             if chosen_paths:

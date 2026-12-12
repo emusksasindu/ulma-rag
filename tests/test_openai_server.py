@@ -165,3 +165,31 @@ def test_hyper_api_tool_calls_response(tmp_path: Path) -> None:
     choice = resp.json()["choices"][0]
     assert choice["finish_reason"] == "tool_calls"
     assert choice["message"]["tool_calls"][0]["function"]["name"] == "bash"
+
+
+def test_hyper_pins_opencode_workflow_kv_caches_when_tools_present(tmp_path: Path) -> None:
+    agent_dir = tmp_path / "opencode_agent_rag"
+    web_dir = tmp_path / "web_design_rag"
+    agent_dir.mkdir(parents=True)
+    web_dir.mkdir(parents=True)
+    (agent_dir / "01_opencode_tool_calling.md").write_text("# Tool Calling XML", encoding="utf-8")
+    (agent_dir / "04_incremental_chunk_workflow.md").write_text("# Incremental Chunks", encoding="utf-8")
+    (web_dir / "07_ecommerce_cards_and_colors.md").write_text("# Ecommerce Cards", encoding="utf-8")
+
+    stub = _StubGGUFAdapter(reply_text="Plan ready.")
+    engine = HyperRAGEngine(adapter=stub, knowledge_root=tmp_path, top_k_knowledge=1, latent_steps=0)
+    client = TestClient(create_app(engine))
+
+    resp = client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "hyper",
+            "messages": [{"role": "user", "content": "Build an ecommerce storefront"}],
+            "tools": [{"type": "function", "function": {"name": "write", "parameters": {"type": "object"}}}],
+        },
+    )
+    assert resp.status_code == 200
+    retrieved = resp.json()["hyper_meta"]["retrieved_kv_docs"]
+    assert retrieved[0].endswith("01_opencode_tool_calling.md")
+    assert retrieved[1].endswith("04_incremental_chunk_workflow.md")
+    assert len(retrieved) == 3
