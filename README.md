@@ -29,6 +29,20 @@ Evaluated on a complex 4-requirement multi-file architectural refactoring task o
 
 See [benchmark_complex_results.json](benchmark_complex_results.json), [paper/main.tex](paper/main.tex), and vector figures in [paper/figures/](paper/figures/).
 
+![TTFT & E2E Latency Comparison](paper/figures/ttft_e2e_comparison.svg)
+![AST Indexing & Peak VRAM Ablation](paper/figures/ablation_summary.svg)
+
+### Qualitative Accuracy & Requirement Coverage (Complex Multi-File Task)
+
+On the 4-requirement multi-file architectural prompt (multi-hop AST call-graph expansion, VRAM-budget prioritization by semantic score, hybrid SWA/full-attention RoPE alignment, and graceful corrupted/missing `.safetensors` handling):
+
+| Evaluation Dimension | Baseline 2-Agent Text-RAG | **ULMA-RAG (RoPE KV-Cache + 3 Latent Steps)** |
+| :--- | :--- | :--- |
+| **Output Coherence** | Collapsed into a repetitive copy-paste loop of a retrieved chunk (`_node_to_metadata` / `_safe_kv_filename`) | Clean, syntactically valid Python with proper imports, type annotations, and docstrings |
+| **Requirement Coverage** | **0 / 4** prompt requirements addressed | Explicitly models `semantic_score`, `dependencies`, `is_corrupted`, `is_missing`, and `HardwareBudgetConfig` |
+| **Repetition / Degeneration** | Severe repetition loop | **Zero repetition loops** |
+| **Multi-Problem Pass@K Harness** | Supported via `benchmarks/pass_at_k.py` | Supported via `benchmarks/pass_at_k.py` (unbiased Chen et al. Pass@1 / Pass@3 estimator) |
+
 ---
 
 ## Universal Model & Hardware Support
