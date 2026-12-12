@@ -6,9 +6,9 @@ ULMA-RAG is a **model-agnostic, training-free, zero-serialization** multi-agent 
 
 Instead of running a separate embedding model and repeatedly decoding/re-prefilling verbose JSON or Chain-of-Thought text between agents, ULMA-RAG:
 1. **Single-Backbone Dual-Purpose AST Indexing (`src/indexer/`):** Parses repositories with `tree-sitter` (Python, JavaScript, TypeScript) into AST logic units + static call graphs, strips `lm_head`, and extracts **both** an L2-normalized search embedding and the pre-computed `past_key_values` (`.safetensors`) in a **single forward pass** with incremental content-hash updates.
-2. **RoPE-Aligned KV-Cache RAG (`src/core/rope_utils.py`, `src/retrieval/`):** Retrieves top-$K$ semantic AST nodes + multi-hop call-graph dependencies and stitches their pre-computed KV-caches using exact **RoPE phase-shift rotation** ($R(\Theta, p + \Delta) = R(\Theta, \Delta)R(\Theta, p)$), supporting heterogeneous per-layer `head_dim`, `rope_theta`, `partial_rotary_factor`, and hybrid Sliding Window Attention (SWA) causal-mask alignment.
+2. **RoPE-Aligned KV-Cache RAG (`src/core/rope_utils.py`, `src/retrieval/`):** Retrieves top-K semantic AST nodes + multi-hop call-graph dependencies and stitches their pre-computed KV-caches using exact **RoPE phase-shift rotation** ( $R(\Theta, p + \Delta) = R(\Theta, \Delta)R(\Theta, p)$ ), supporting heterogeneous per-layer `head_dim`, `rope_theta`, `partial_rotary_factor`, and hybrid Sliding Window Attention (SWA) causal-mask alignment.
 3. **Training-Free Latent Multi-Agent Handoffs (`src/agents/`):**
-   - **Agent 1 (`LatentPlanner`):** Reasons in continuous vector space via **Soft-Embedding Blending** ($E_{\text{latent}} = \text{Softmax}(h_{\text{last}} W_{\text{lm\_head}}^T / \tau) W_{\text{embed}}$) and **Top-$K$ Sparse Soft Per-Layer Embeddings ($E_{\text{PLE}}$)** for PLE architectures (e.g., Gemma-4), supporting `kv_cache`, `soft_embedding`, and `hybrid` modes plus optional raw-code KV eviction.
+   - **Agent 1 (`LatentPlanner`):** Reasons in continuous vector space via **Soft-Embedding Blending** ( $E_{\text{latent}} = \text{Softmax}(h_{\text{last}} W_{\text{lm}}^T / \tau) W_{\text{embed}}$ ) and **Top-K Sparse Soft Per-Layer Embeddings** ( $E_{\text{PLE}}$ ) for PLE architectures (e.g., Gemma-4), supporting `kv_cache`, `soft_embedding`, and `hybrid` modes plus optional raw-code KV eviction.
    - **Agent 2 (`DiscreteCoder`):** Attaches `lm_head` **only** at the final code-generation boundary with universal `apply_chat_template`, multi-EOS stop handling, and repetition penalty.
    - **Agent 3 (`SandboxVerifier`):** Runs generated code in an isolated subprocess with timeouts and encodes failure tracebacks directly back into the shared KV-cache for latent self-correction.
 4. **GPU-Resident 4-Bit Embedding Packing (`src/core/quant_utils.py`):** Compresses oversized embedding/PLE tables (e.g., Gemma-4's 4.7 GB `embed_tokens_per_layer`) by **~4×** via symmetric per-row INT4 packing directly on GPU (`>0.99` cosine similarity), eliminating CPU offloading and delivering **9× faster E2E inference** and **53% lower peak VRAM** on 8 GB GPUs.
@@ -117,7 +117,7 @@ If you use ULMA-RAG in your research, please cite:
   title   = {ULMA-RAG: Training-Free Latent Multi-Agent Reasoning over RoPE-Aligned AST KV-Caches for Resource-Constrained Code Generation},
   author  = {ULMA-RAG Contributors},
   year    = {2026},
-  note    = {Open-source implementation: https://github.com/ulma-rag}
+  note    = {Open-source implementation: https://github.com/emusksasindu/ulma-rag}
 }
 ```
 
