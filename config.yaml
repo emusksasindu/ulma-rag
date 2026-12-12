@@ -1,0 +1,65 @@
+# ==============================================================================
+# ULMA-RAG: UNIVERSAL CONFIGURATION FILE
+# ==============================================================================
+
+model:
+  # Swap to any Hugging Face CausalLM:
+  # - "google/gemma-4-E2B-it"             (open HF repo; ~3.5 GB in int4 NF4, leaves ~3.5 GB for KV-cache on 8GB GPUs)
+  # - "Qwen/Qwen2.5-Coder-1.5B-Instruct"  (~3.1 GB bf16, ungated)
+  # - "Qwen/Qwen2.5-Coder-3B-Instruct"    (~6.1 GB bf16, ungated)
+  # - "meta-llama/Llama-3.2-3B-Instruct"  (gated HF repo)
+  model_id: "google/gemma-4-E2B-it"
+  device: "cuda"
+  dtype: "int4"                     # Options: "bfloat16", "float16", "float32", "int4"
+  attn_implementation: "eager"      # Options: "sdpa", "flash_attention_2", "eager" (Gemma-4 audio tower requires eager)
+  trust_remote_code: false
+
+hardware_budget:
+  max_vram_gb: 8.0                  # Target VRAM ceiling for any GPU (6GB-80GB)
+  kv_cache_vram_limit_gb: 3.0       # Max VRAM allocated for active KV-Caches
+  offload_unused_kv_to_ram: true    # Spill inactive AST caches to system RAM/NVMe
+  keep_lm_head_on_gpu: true         # Set false on <6GB GPUs to swap lm_head dynamically
+  # Universal device placement for any model family (Gemma, Qwen, Llama, Mistral, Phi, DeepSeek):
+  # - "auto": inspects HF AutoConfig; keeps standard text models 100% on GPU, and offloads
+  #           unused multimodal towers or oversized per-layer embeddings on tight-VRAM GPUs (6GB-12GB).
+  # - "gpu":  forces 100% GPU placement ({"": 0}); recommended on 16GB-80GB GPUs.
+  # - dict:   explicit module-to-device map (e.g., {"model.layers": 0, "lm_head": 0}).
+  device_map: "auto"
+  offload_multimodal_towers: true   # In "auto" mode, offload vision/audio towers to CPU for text-only workflows
+  auto_offload_large_embeddings: true # In "auto" mode, offload per-layer embedding tables >35% of max_vram_gb
+
+ast_indexing:
+  languages: ["python", "javascript", "typescript"]
+  granularity: ["function_definition", "class_definition", "method_definition"]
+  include_parent_context: true      # Prepend file path, imports, and class signature
+  max_ast_tokens: 512               # Split oversized classes into method-level nodes
+  pooling_strategy: "last_token"    # Options: "last_token" (best for Causal LLMs), "mean"
+  vector_db: "faiss"                # Options: "faiss"
+  storage_dir: "./.ulma_index"
+
+retrieval:
+  top_k_semantic: 4                 # Number of AST nodes retrieved via vector similarity
+  traverse_call_graph: true         # Automatically fetch 1-hop AST dependencies
+  max_dependency_depth: 1
+  rope_reindexing: true             # Shift positional embeddings when merging KV-Caches
+
+latent_agents:
+  communication_mode: "hybrid"      # Options: "kv_cache", "soft_embedding", "hybrid"
+  soft_embedding_temperature: 0.7   # Controls superposition sharpness in (P @ W_embed)
+  latent_reasoning_steps: 3         # Number of continuous thought steps before decoding
+  evict_raw_code_kv_after_plan: false
+
+  agents:
+    planner:
+      system_prompt_cache: "./.ulma_index/prompts/planner.pt"
+      mode: "latent"
+    coder:
+      system_prompt_cache: "./.ulma_index/prompts/coder.pt"
+      mode: "discrete"
+      temperature: 0.1
+      max_new_tokens: 1024
+    debugger:
+      system_prompt_cache: "./.ulma_index/prompts/debugger.pt"
+      enabled: true
+      max_self_correction_loops: 3
+      sandbox_timeout_sec: 5

@@ -1,0 +1,50 @@
+{
+  "benchmark_type": "config",
+  "config_path": "config.yaml",
+  "model_id": "google/gemma-4-E2B-it",
+  "repo_path": "src\\core",
+  "query": "Optimize shift_key_positions to validate batch dimension and return contiguous float32 keys.",
+  "comparison": {
+    "baseline_ttft_ms": 3579.97,
+    "ulma_ttft_ms": 753.094,
+    "baseline_e2e_ms": 9072.361,
+    "ulma_e2e_ms": 6482.113,
+    "baseline_peak_vram_gb": 3.356542,
+    "ulma_peak_vram_gb": 2.9407,
+    "context_compression_ratio": 0.9313,
+    "rope_shifted_norm_diff": 35.883209
+  },
+  "baseline": {
+    "ttft_ms": 3579.97,
+    "e2e_ms": 9072.361,
+    "peak_vram_gb": 3.356542,
+    "prompt_tokens": 1024,
+    "generated_tokens": 96,
+    "output_code": ".max_vram_gb}\")\n    if ret_cfg.top_k_semantic <= 0:\n        raise ValueError(f\"retrieval.top_k_semantic must be > 0, got {ret_cfg.top_k_semantic}\")\n    if hw_cfg"
+  },
+  "ulma": {
+    "mode": "ulma_pipeline",
+    "index_ms": 455.717,
+    "cached_ast_nodes": 38,
+    "retrieved_nodes": 4,
+    "ttft_ms": 753.094,
+    "e2e_ms": 6482.113,
+    "peak_vram_gb": 2.9407,
+    "latent_steps": 3,
+    "output_code": "```python\nimport torch\nfrom typing import Any, Dict, List, Tuple\n\nclass SinglePassOutput:\n    \"\"\"\n    Represents the structure for holding quantized model parameters.\n\n    Attributes:\n        embedding: Tensor representing the embedding vectors.\n        kv_pairs: List of tuples, where each tuple"
+  },
+  "ablations": {
+    "ast_vs_text": {
+      "ast_node_count": 38,
+      "text_chunk_count": 75,
+      "ast_total_chars": 65022,
+      "text_total_chars": 60558,
+      "context_compression_ratio": 0.9313
+    },
+    "rope_shifted_vs_unshifted": {
+      "offset_tokens": 32,
+      "rope_shifted_norm_diff": 35.883209,
+      "phase_shift_verified": true
+    }
+  }
+}

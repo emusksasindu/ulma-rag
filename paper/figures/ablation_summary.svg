@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 440" width="820" height="440" role="img" aria-label="ULMA-RAG Ablation Summary: AST vs Text Chunk Count and Context Compression">
+  <rect x="0" y="0" width="820" height="440" fill="#FFFFFF" rx="8"/>
+  <text x="410.0" y="34" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#1F2937">ULMA-RAG Ablation Summary: AST Structure &amp; Compression</text>
+  <text x="410.0" y="56" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#6B7280">Context Compression Ratio: 0.96x (Baseline Text vs. AST-Indexed Nodes)</text>
+  <rect x="70" y="92" width="310" height="248" fill="#F9FAFB" stroke="#E5E7EB" rx="6"/>
+  <text x="225.0" y="80" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F2937">Index Unit Count (Text Chunks vs. AST Nodes)</text>
+  <rect x="128.0" y="164.00" width="68" height="176.00" fill="#4C72B0" rx="4"/>
+  <text x="162.0" y="156.00" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1F2937">215</text>
+  <text x="162.0" y="362" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1F2937">Text Chunks</text>
+  <rect x="254.0" y="258.96" width="68" height="81.04" fill="#009E73" rx="4"/>
+  <text x="288.0" y="250.96" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1F2937">99</text>
+  <text x="288.0" y="362" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1F2937">AST Nodes</text>
+  <rect x="450" y="92" width="310" height="248" fill="#F9FAFB" stroke="#E5E7EB" rx="6"/>
+  <text x="605.0" y="80" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F2937">Indexed Payload Size (Chars) &amp; Compression</text>
+  <rect x="508.0" y="170.37" width="68" height="169.63" fill="#4C72B0" rx="4"/>
+  <text x="542.0" y="162.37" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#1F2937">172,917 ch</text>
+  <text x="542.0" y="362" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1F2937">Text Payload</text>
+  <rect x="634.0" y="164.00" width="68" height="176.00" fill="#009E73" rx="4"/>
+  <text x="668.0" y="156.00" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#1F2937">179,408 ch</text>
+  <text x="668.0" y="362" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1F2937">AST Payload</text>
+  <rect x="240.0" y="392" width="340" height="32" fill="#ECFDF5" stroke="#009E73" stroke-width="1.2" rx="16"/>
+  <text x="410.0" y="413" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#1F2937">Compression Ratio: <tspan fill="#D55E00">0.96x</tspan> (AST Nodes: 99 vs Text Chunks: 215)</text>
+</svg>

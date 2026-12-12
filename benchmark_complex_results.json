@@ -1,0 +1,54 @@
+{
+  "benchmark_type": "complex_multifile",
+  "model_id": "google/gemma-4-E2B-it",
+  "repo_path": "E:\\Model Training\\src",
+  "max_new_tokens": 192,
+  "query": "Design and implement an enhanced KVRAGEngine.retrieve_and_merge method in Python that: (1) performs multi-hop AST call-graph expansion up to max_dependency_depth, (2) enforces HardwareBudgetConfig.kv_cache_vram_limit_gb by prioritizing highest semantic score nodes first, (3) aligns hybrid sliding-window and full-attention KV-caches via per-layer RoPE phase shifting, and (4) skips corrupted or missing safetensors files gracefully while recording skipped node IDs.",
+  "comparison": {
+    "baseline_ttft_ms": 9726.206,
+    "ulma_ttft_ms": 939.35,
+    "ttft_speedup_x": 10.35,
+    "baseline_e2e_ms": 27645.314,
+    "ulma_e2e_ms": 19948.024,
+    "e2e_speedup_x": 1.39,
+    "baseline_peak_vram_gb": 3.356542,
+    "ulma_peak_vram_gb": 3.0847,
+    "context_compression_ratio": 0.9638,
+    "rope_shifted_norm_diff": 35.883209
+  },
+  "baseline": {
+    "index_ms": 27051.533,
+    "text_chunks": 215,
+    "ttft_ms": 9726.206,
+    "e2e_ms": 27645.314,
+    "peak_vram_gb": 3.356542,
+    "prompt_tokens": 1024,
+    "generated_tokens": 288,
+    "output_code": "return input_ids\n\n\ndef _safe_kv_filename(node_id: str) -> str:\n    safe_id = _UNSAFE_FILENAME_RE.sub(\"_\", node_id)\n    return f\"{safe_id}.safetensors\"\n\n\ndef _node_to_metadata(node: ASTNode, kv_rel_path: str, seq_len: int) -> dict[str, Any]:\n    safe_id = _UNSAFE_FILENAME_RE.sub(\"_\", node_id)\n    return f\"{safe_id}.safetensors\"\n\n\ndef _node_to_metadata(node: ASTNode, kv_rel_path: str, seq_len: int) -> dict[str, Any]:\n    safe_id = _UNSAFE_FILENAME_RE.sub(\"_\", node_id)\n    return f\"{safe_id}.safet"
+  },
+  "ulma": {
+    "mode": "ulma_pipeline",
+    "index_ms": 17653.651,
+    "cached_ast_nodes": 99,
+    "retrieved_nodes": 7,
+    "ttft_ms": 939.35,
+    "e2e_ms": 19948.024,
+    "peak_vram_gb": 3.0847,
+    "latent_steps": 3,
+    "output_code": "```python\nimport torch\nfrom typing import List, Dict, Any, Tuple\nimport numpy as np\n\n# --- Mock Classes (Replace with your actual implementations) ---\n\nclass ASTNode:\n    \"\"\"Mock class representing an Abstract Syntax Tree Node.\"\"\"\n    def __init__(self, node_id: str, semantic_score: float, dependencies: List[str]):\n        self.node_id = node_id\n        self.semantic_score = semantic_score  # Higher is better\n        self.dependencies = dependencies      # List of dependent node_ids\n        self.is_corrupted = False\n        self.is_missing = False\n\n    def __repr__(self):\n        return f\"ASTNode(id='{self.node_id}', score={self.semantic_score:.2f})\"\n\nclass HardwareBudgetConfig:\n    \"\"\"Mock configuration for hardware budget limits.\"\"\""
+  },
+  "ablations": {
+    "ast_vs_text": {
+      "ast_node_count": 99,
+      "text_chunk_count": 215,
+      "ast_total_chars": 179408,
+      "text_total_chars": 172917,
+      "context_compression_ratio": 0.9638
+    },
+    "rope_shifted_vs_unshifted": {
+      "offset_tokens": 32,
+      "rope_shifted_norm_diff": 35.883209,
+      "phase_shift_verified": true
+    }
+  }
+}

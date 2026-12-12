@@ -1,0 +1,35 @@
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ULMA-RAG local index, caches & model weights
+.ulma_index/
+.rag_index/
+.codebase_rag/
+*.safetensors
+*.pt
+*.bin
+*.gguf
+*.faiss
+*.npy
+
+# Secrets & environment files
+.env
+.env.*
+*.pem
+*.key
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
