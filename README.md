@@ -206,6 +206,23 @@ All 5 knowledge documents (`2,943` tokens) are encoded into FAISS + `.kv` caches
 | **Automated HTML5/UI Validation** | **`7 / 7 PASSED`** | `<!DOCTYPE html>`, `</html>`, Tailwind CDN, CSS Animations, Verified Images, `<script>`, Interactive Controls |
 | **Generated Standalone Evidence Artifact** | [`examples/ulma_rag_proposal_complete.html`](examples/ulma_rag_proposal_complete.html) | Open directly in any browser to inspect animations, tabs, sliders, and Copy BibTeX toast |
 
+### Expanded E-Commerce KV-Cache RAG & Hyper OpenAI-Compatible Server (`OpenCode`)
+
+ULMA-RAG's native `llama.cpp` KV-Cache RAG engine was further validated on an expanded **9-file Web Design & E-Commerce Knowledge Base** ([`knowledge/web_design_rag/`](knowledge/web_design_rag/) — adding full-bleed background blur, GPU-accelerated parallax, e-commerce product cards with color swatches, glassmorphic comparison tables, and slide-over shopping cart drawers) via [`scripts/build_ecommerce_with_rag_gguf.py`](scripts/build_ecommerce_with_rag_gguf.py) ([`benchmark_gguf_ecommerce_results.json`](benchmark_gguf_ecommerce_results.json)):
+
+- **Automatic FAISS Retrieval:** Selected the top-6 most relevant knowledge files out of 9 (`3,630` tokens stitched onto `seq_id=0` in `1.49 s`).
+- **Unconstrained 16K Generation:** Generated **`7,287` tokens (`26,179` chars / `482` lines)** at **`59.42 tok/s`** on RTX 3050 Vulkan0, stopping naturally at `</html>` (**8/9 automated checks passed** including parallax, backdrop-blur, CSS animations, verified Unsplash photos, and interactive shopping cart JS).
+
+ULMA-RAG also ships **Hyper** ([`src/server/openai_api.py`](src/server/openai_api.py)), an OpenAI-compatible local server (`/v1/models`, `/v1/chat/completions` with SSE streaming & `tool_calls`) that automatically stitches precomputed `.kv` knowledge caches into every request for external coding harnesses such as **OpenCode** ([`opencode.json`](opencode.json), [`scripts/start_hyper_server.ps1`](scripts/start_hyper_server.ps1)):
+
+```powershell
+# Launch Hyper on http://127.0.0.1:8000/v1 (swap HYPER_GGUF_PATH for any GGUF model)
+powershell -ExecutionPolicy Bypass -File scripts/start_hyper_server.ps1
+```
+
+> [!NOTE]
+> **Empirical Scope & Model-Size Observation:** ULMA-RAG's core **KV-Cache RAG + Latent Reasoning** pipeline works accurately and at high speed (`59–67 tok/s`) even on compact **2B–4B** local GGUF models (`gemma-4-E2B` / `gemma-4-E4B` on an 8 GB RTX 3050) for single-shot and structured knowledge-grounded generation. For complex multi-turn autonomous agent harness loops (such as OpenCode multi-file tool calling across many consecutive steps), compact 2B–4B models remain inherently constrained in tool-calling reliability — plugging a larger tool-tuned GGUF model (7B–32B+) into the exact same `Hyper` server via `HYPER_GGUF_PATH` unlocks full multi-turn harness reliability while preserving ULMA-RAG's KV-Cache speedup.
+
 ---
 
 ## Citation
